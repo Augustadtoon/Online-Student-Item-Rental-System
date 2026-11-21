@@ -1,0 +1,145 @@
+"""
+views/my_requests.py
+--------------------
+View personal rental requests and approval status.
+Minimalist layout without symbols.
+"""
+
+import streamlit as st
+from views.utils import check_auth, page_header, status_badge
+from backend.activity import get_user_notifications, mark_notification_read
+from backend.borrowing import PICKUP_LOCATION, cancel_request, get_user_requests
+from backend.pricing import calculate_rental_total, format_price
+
+
+def render():
+    user = check_auth(["Teacher", "Student"])
+    page_header(
+        "My Rental Requests",
+        "Check rental decisions, read updates, and cancel requests that are still pending.",
+    )
+
+    notifications = get_user_notifications(user["user_id"])
+    st.caption("Request updates and pickup instructions appear here. Mark a message as read after reviewing it.")
+    if notifications:
+        st.subheader("Recent Notifications")
+        for notification in notifications:
+            with st.container(border=not notification["is_read"]):
+                st.write(notification["title"])
+                st.caption(notification["created_at"])
+                st.write(notification["message"])
+                if not notification["is_read"] and st.button(
+                    "Mark as read",
+                    key=f"mark_notification_read_{notification['notification_id']}",
+                ):
+                    if mark_notification_read(
+                        user["user_id"], notification["notification_id"]
+                    ):
+                        st.rerun()
+                    st.error("Could not update this notification. Please refresh and try again.")
+
+    requests = get_user_requests(user)
+    if "request_action_message" in st.session_state:
+        message_type, message = st.session_state.pop("request_action_message")
+        if message_type == "success":
+            st.success(message)
+        else:
+            st.error(message)
+
+    if not requests:
+        st.info("You have not submitted any rental requests.")
+        return
+
+    total     = len(requests)
+    pending   = sum(1 for r in requests if r["request_status"] == "Pending")
+    approved  = sum(1 for r in requests if r["request_status"] == "Approved")
+    rejected  = sum(1 for r in requests if r["request_status"] == "Rejected")
+
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        st.metric("Total", total)
+    with c2:
+        st.metric("Pending", pending)
+    with c3:
+        st.metric("Approved", approved)
+    with c4:
+        st.metric("Rejected", rejected)
+
+    st.divider()
+
+    status_filter = st.selectbox(
+        "Filter by status",
+        ["All", "Pending", "Approved", "Rejected"],
+        help="Pending requests can be canceled. Approved requests include item pickup instructions.",
+    )
+
+    filtered = (
+        requests
+        if status_filter == "All"
+        else [r for r in requests if r["request_status"] == status_filter]
+    )
+
+    if not filtered:
+        st.info(f"No {status_filter.lower()} requests found.")
+        return
+
+    for req in filtered:
+        with st.expander(f"{req['item_name']} — {req['request_status']}", expanded=False):
+            if req["request_status"] == "Approved":
+                st.success(
+                    f"Approved. Collect your rental item from the {PICKUP_LOCATION} "
+                    "after making the full cash payment."
+                )
+            estimate = calculate_rental_total(
+                req["rental_price_per_day"],
+                req["quantity"],
+                req.get("rental_start_date") or req["request_date"],
+                req["expected_return_date"],
+            )
+
+            st.markdown(
+                f"""
+                <div class="glass-card">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <span style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{req["item_name"]}</span>
+                        {status_badge(req["request_status"])}
+                    </div>
+                    <div style="font-size: 0.8rem; color: #66766b; margin-top: 6px;">
+                        Category: {req["category"]} &nbsp;|&nbsp;
+                        Quantity: {req["quantity"]} &nbsp;|&nbsp;
+                        Daily Rate: {format_price(req["rental_price_per_day"])} per item &nbsp;|&nbsp;
+                        Estimated Total: {format_price(estimate)} &nbsp;|&nbsp;
+                        Start: {req.get("rental_start_date") or req["request_date"]} &nbsp;|&nbsp;
+                        Expected Return: {req["expected_return_date"]}
+                    </div>
+                    <div style="font-size: 0.85rem; color: #435449; margin-top: 8px;">
+                        <strong>Purpose:</strong> {req["purpose"]}
+                    </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if req.get("additional_needs"):
+                st.write(f"**Additional needs:** {req['additional_needs']}")
+            if req.get("borrower_question"):
+                st.write(f"**My question:** {req['borrower_question']}")
+            if req["request_status"] == "Pending":
+                st.caption("This request is holding its quantity in inventory. Cancel it to release the reserved units.")
+                confirm_cancel = st.checkbox(
+                    "Confirm cancellation",
+                    key=f"confirm_cancel_request_{req['request_id']}",
+                )
+                if st.button(
+                    "Cancel Request",
+                    key=f"cancel_request_{req['request_id']}",
+                    disabled=not confirm_cancel,
+                ):
+                    ok, message = cancel_request(user, req["request_id"])
+                    st.session_state["request_action_message"] = (
+                        "success" if ok else "error",
+                        message,
+                    )
+                    st.rerun()
+
+
+render()
