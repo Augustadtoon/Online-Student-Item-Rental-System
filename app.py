@@ -11,7 +11,7 @@ Run with:  py -3.11 -m streamlit run app.py
 
 import streamlit as st
 import sqlite3
-from backend.auth import get_session_user
+from backend.auth import get_session_user, issue_session_token
 from backend.database import initialize_database
 from backend.activity import (
     generate_due_notifications,
@@ -41,11 +41,21 @@ if "user" not in st.session_state:
     st.session_state.user = None
 
 if st.session_state.user is None and "session" in st.query_params:
-    restored_user = get_session_user(st.query_params["session"])
+    token = st.query_params["session"]
+    restored_user = get_session_user(token)
     if restored_user is not None:
         st.session_state.user = restored_user
+        st.session_state["session_token"] = token
     else:
         st.query_params.pop("session", None)
+
+if st.session_state.user is not None:
+    if "session_token" not in st.session_state:
+        st.session_state["session_token"] = issue_session_token(
+            st.session_state.user["user_id"]
+        )
+    if st.query_params.get("session") != st.session_state["session_token"]:
+        st.query_params["session"] = st.session_state["session_token"]
 
 # ── Minimalist CSS ────────────────────────────────────────────────────
 st.markdown("""
@@ -548,6 +558,7 @@ if user is not None:
         st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
         if st.button("Logout", use_container_width=True, key="global_logout"):
             st.session_state.user = None
+            st.session_state.pop("session_token", None)
             st.session_state["post_logout_redirect"] = True
             st.query_params.pop("session", None)
             st.rerun()
