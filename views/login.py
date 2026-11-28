@@ -81,6 +81,7 @@ with center:
                 success, result = login_user(username.strip(), password)
                 if success:
                     st.session_state.user = result
+                    st.session_state["post_login_redirect"] = True
                     st.query_params["session"] = issue_session_token(result["user_id"])
                     st.rerun()
                 else:

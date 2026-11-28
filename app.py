@@ -548,10 +548,19 @@ if user is not None:
         st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
         if st.button("Logout", use_container_width=True, key="global_logout"):
             st.session_state.user = None
+            st.session_state["post_logout_redirect"] = True
             st.query_params.pop("session", None)
             st.rerun()
         st.divider()
 
 # ── Run navigation ────────────────────────────────────────────────────
 pg = st.navigation(pages, position="sidebar")
+if user is None and st.session_state.pop("post_logout_redirect", False):
+    st.switch_page("views/login.py")
+if user is not None and st.session_state.pop("post_login_redirect", False):
+    st.switch_page(
+        "views/dashboard.py"
+        if user["role"] in ("Admin", "Staff")
+        else "views/student_dashboard.py"
+    )
 pg.run()
