@@ -14,7 +14,6 @@ from datetime import date
 from backend.database import get_connection
 from backend.auth import require_role
 from backend.activity import log_activity, add_notification, add_admin_notification
-from backend.pricing import calculate_rental_total, format_price
 
 PICKUP_LOCATION = "School Property Custodian"
 
@@ -141,40 +140,32 @@ def _create_borrowing_request(
     activity_user = created_by or user
     log_activity(
         activity_user.get("full_name", "User"),
-        "Submitted Rental Request" if request_source == "Online" else "Recorded Staff-assisted Rental",
+        "Submitted Borrowing Request" if request_source == "Online" else "Recorded Staff-assisted Borrowing",
         f"Renter: {user.get('full_name', 'User')}, Item: {item['item_name']}, Qty: {quantity}",
-    )
-    estimated_total = calculate_rental_total(
-        item["rental_price_per_day"],
-        quantity,
-        parsed_start.isoformat(),
-        parsed_return.isoformat(),
     )
     add_notification(
         user["user_id"],
-        "Rental Request Submitted",
-        f"Rental request submitted for '{item['item_name']}'. "
-        f"Estimated rental total: {format_price(estimated_total)}. "
+        "Borrowing Request Submitted",
+        f"Borrowing request submitted for '{item['item_name']}'. "
         f"{quantity} unit(s) are reserved while the request awaits approval.",
     )
     admin_title = (
-        "Walk-in Rental Request Recorded"
+        "Walk-in Borrowing Request Recorded"
         if request_source == "Staff-assisted"
-        else "New Rental Request"
+        else "New Borrowing Request"
     )
     admin_message = (
         f"{user.get('full_name', 'A user')} ({user.get('role', 'Borrower')}) "
         f"requested {quantity}x {item['item_name']}. "
-        f"Estimated rental total: {format_price(estimated_total)}. "
         f"{quantity} unit(s) are reserved while the request awaits approval. "
-        "Review the request in Rental Requests."
+        "Review the request in Borrowing Requests."
     )
     add_admin_notification(
         admin_title,
         admin_message,
     )
 
-    return True, f"Rental request submitted for '{item['item_name']}'."
+    return True, f"Borrowing request submitted for '{item['item_name']}'."
 
 
 def create_borrowing_request(
@@ -452,20 +443,19 @@ def approve_request(admin_user: dict, request_id: int, admin_remarks: str = "") 
 
         log_activity(
             admin_user.get("full_name", "Admin"),
-            "Approved Rental Request",
+            "Approved Borrowing Request",
             f"Request #{request_id} for '{item['item_name']}' (Qty: {req['quantity']})"
         )
         add_notification(
             req["user_id"],
-            "Rental Request Approved",
+            "Borrowing Request Approved",
             f"Your request for '{item['item_name']}' (Qty: {req['quantity']}) was approved. "
             f"Bring your approved request to the {PICKUP_LOCATION} for in-person pickup "
-            f"on or after {req['rental_start_date']}. "
-            "Full cash payment is required before the item can be released."
+            f"on or after {req['rental_start_date']}."
             + (f" Admin remarks: {admin_remarks.strip()}" if admin_remarks.strip() else "")
         )
         add_admin_notification(
-            "Rental Request Approved",
+            "Borrowing Request Approved",
             f"{admin_user.get('full_name', 'An admin')} approved request #{request_id} "
             f"for {req['quantity']}x '{item['item_name']}'.",
         )
@@ -487,7 +477,7 @@ def record_pickup(
     request_id: int,
     pickup_condition: str = "Good",
 ) -> tuple[bool, str]:
-    """Record a confirmed-cash face-to-face pickup and start the active rental."""
+    """Record a face-to-face pickup and start the active borrowing."""
     ok, msg = require_role(admin_user, ["Admin", "Staff"])
     if not ok:
         return False, msg
@@ -509,34 +499,20 @@ def record_pickup(
             (request_id,),
         ).fetchone()
         if req is None:
-            return False, "Rental request not found."
+            return False, "Borrowing request not found."
         if req["request_status"] != "Approved":
             return False, "Only approved requests can be picked up."
         if req["rental_start_date"] > date.today().isoformat():
             return False, f"Pickup cannot be recorded before {req['rental_start_date']}."
         if req["expected_return_date"] < date.today().isoformat():
-            return False, "The expected return date has passed. Update the rental dates before pickup."
+            return False, "The expected return date has passed. Update the borrowing dates before pickup."
         if not req["stock_deducted"]:
             return False, "The approved request no longer has a reserved quantity."
-        if not req["payment_confirmed"]:
-            return False, "Confirm the full cash payment in Manage Payments before pickup."
         existing = conn.execute(
             "SELECT 1 FROM borrowing_records WHERE request_id = ?", (request_id,)
         ).fetchone()
         if existing:
             return False, "Pickup has already been recorded."
-
-        rental_total = calculate_rental_total(
-            req["rental_price_per_day"],
-            req["quantity"],
-            req["rental_start_date"],
-            req["expected_return_date"],
-        )
-        if req["payment_amount"] + 0.004 < rental_total:
-            return False, (
-                f"Cash payment is insufficient. ₱{rental_total:,.2f} is required "
-                "before the item can be picked up."
-            )
 
         record = conn.execute(
             """
@@ -557,20 +533,6 @@ def record_pickup(
         )
         transaction_id = record.lastrowid
         conn.execute(
-            """
-            INSERT INTO payments
-                (transaction_id, user_id, amount, payment_type, payment_method,
-                 reference, recorded_by)
-            VALUES (?, ?, ?, 'Rental Fee', 'Cash', 'Cash paid before pickup', ?)
-            """,
-            (
-                transaction_id,
-                req["user_id"],
-                rental_total,
-                admin_user["user_id"],
-            ),
-        )
-        conn.execute(
             "UPDATE borrowing_requests SET stock_deducted = 0 WHERE request_id = ?",
             (request_id,),
         )
@@ -583,24 +545,19 @@ def record_pickup(
 
     log_activity(
         admin_user.get("full_name", "Staff"),
-        "Recorded Rental Pickup",
+        "Recorded Borrowing Pickup",
         f"Request #{request_id}, item '{req['item_name']}', condition {pickup_condition}",
     )
     add_notification(
         req["user_id"],
-        "Rental Picked Up",
-        f"Your rental of '{req['item_name']}' is now active after the cash payment "
-        f"of {format_price(rental_total)} was received. "
+        "Borrowing Item Picked Up",
+        f"Your borrow of '{req['item_name']}' is now active. "
         f"Return it by {req['expected_return_date']}.",
     )
-    change = round(req["payment_amount"] - rental_total, 2)
     pickup_message = (
         f"Pickup recorded for '{req['item_name']}'. "
-        f"Cash payment of {format_price(rental_total)} received. "
-        "Rental is now active."
+        "Borrowing is now active."
     )
-    if change > 0:
-        pickup_message += f" Change: {format_price(change)}."
     return True, pickup_message
 
 
@@ -640,7 +597,7 @@ def reject_request(admin_user: dict, request_id: int, admin_remarks: str = "") -
                 (request_id,),
             ).fetchone()
             if existing:
-                return False, "Pickup is already recorded; process the active rental instead."
+                return False, "Pickup is already recorded; process the active borrowing instead."
 
         if req["stock_deducted"]:
             conn.execute(
@@ -671,16 +628,16 @@ def reject_request(admin_user: dict, request_id: int, admin_remarks: str = "") -
 
     log_activity(
         admin_user.get("full_name", "Admin"),
-        "Rejected Rental Request",
+        "Rejected Borrowing Request",
         f"Request #{request_id} rejected. Reason: {admin_remarks.strip() or 'None'}"
     )
     add_notification(
         req["user_id"],
-        "Rental Request Rejected",
+        "Borrowing Request Rejected",
         f"Your request for '{req['item_name']}' was rejected. Reason: {admin_remarks.strip() or 'None provided.'}"
     )
     add_admin_notification(
-        "Rental Request Rejected",
+        "Borrowing Request Rejected",
         f"{admin_user.get('full_name', 'An admin')} rejected request #{request_id} "
         f"for {req['quantity']}x '{req['item_name']}'.",
     )
@@ -726,9 +683,9 @@ def cancel_request(user: dict, request_id: int) -> tuple[bool, str]:
     finally:
         conn.close()
 
-    log_activity(user.get("full_name", "User"), "Cancelled Rental Request", f"Cancelled request #{request_id}")
+    log_activity(user.get("full_name", "User"), "Cancelled Borrowing Request", f"Cancelled request #{request_id}")
     add_admin_notification(
-        "Rental Request Cancelled",
+        "Borrowing Request Cancelled",
         f"{user.get('full_name', 'A user')} cancelled request #{request_id}.",
     )
     return True, f"Request #{request_id} has been cancelled successfully."
@@ -898,7 +855,7 @@ def return_item(
         add_notification(
             rec["user_id"],
             "Item Return Processed",
-            f"Your rental item '{rec['item_name']}' has been processed as Returned ({return_condition})."
+            f"Your borrowed item '{rec['item_name']}' has been processed as Returned ({return_condition})."
         )
         add_admin_notification(
             "Item Return Processed",

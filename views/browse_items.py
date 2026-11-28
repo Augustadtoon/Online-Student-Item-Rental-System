@@ -6,25 +6,31 @@ Includes:
   - Search bar
   - Category filter & Availability filter
   - Item cards / clean layout with status badges (Available, Limited Availability, Out of Stock)
-  - View Details and Rent Item actions with a request dialog
+  - View Details and Borrow Item actions with a request dialog
 """
 
 import streamlit as st
-from datetime import date
+from datetime import date, timedelta
 from views.utils import check_auth, page_header, status_badge
 from backend.items import get_all_items, search_items
 from backend.borrowing import create_borrowing_request
-from backend.pricing import calculate_rental_total, format_price
 
 user = check_auth(["Student", "Teacher", "Admin"])
 page_header(
-    "Rental Catalog",
-    "Browse available items, compare daily rates, and submit a rental request.",
+    "Item Catalog",
+    "Browse available items and submit a borrowing request.",
 )
 st.caption(
-    "Available counts exclude items reserved for pending requests and active rentals. "
+    "Available counts exclude items reserved for pending requests and active borrows. "
     "Use search and filters to narrow the list."
 )
+
+if "browse_feedback" in st.session_state:
+    fb_type, fb_msg = st.session_state.pop("browse_feedback")
+    if fb_type == "success":
+        st.success(fb_msg)
+    else:
+        st.error(fb_msg)
 
 
 def get_availability_status(avail: int) -> str:
@@ -35,24 +41,17 @@ def get_availability_status(avail: int) -> str:
     return "Available"
 
 
-@st.dialog("Rent Equipment")
+@st.dialog("Borrow Item")
 def borrow_item_dialog(item: dict):
-    st.caption("Choose a quantity and rental period. The daily rate is per item; submitting reserves the quantity while admin reviews your request.")
+    st.caption("Choose a quantity and borrowing period. Submitting reserves the quantity while an admin reviews your request.")
     st.markdown(f"### {item['item_name']}")
     st.caption(f"Category: {item['category']} | Available: {item['available_quantity']} of {item['total_quantity']}")
-    st.write(f"**Daily rate:** {format_price(item.get('rental_price_per_day', 0))} per item")
 
     if item.get("description"):
         st.write(item["description"])
 
-    has_question = st.selectbox(
-        "Do you have any questions?",
-        ["No", "Yes"],
-        key=f"borrow_has_question_{item['item_id']}",
-    )
-
     qty = st.number_input(
-        "Quantity to Rent",
+        "Quantity to Borrow",
         min_value=1,
         max_value=item["available_quantity"],
         value=1,
@@ -60,7 +59,7 @@ def borrow_item_dialog(item: dict):
         key=f"rent_qty_{item['item_id']}",
     )
     rental_start_date = st.date_input(
-        "Rental Start Date",
+        "Borrowing Start Date",
         min_value=date.today(),
         value=date.today(),
         key=f"rent_start_{item['item_id']}",
@@ -68,20 +67,19 @@ def borrow_item_dialog(item: dict):
     ret_date = st.date_input(
         "Expected Return Date",
         min_value=rental_start_date,
-        value=rental_start_date,
+        value=rental_start_date + timedelta(days=1) if rental_start_date == date.today() else rental_start_date,
         key=f"rent_return_{item['item_id']}",
     )
-    estimated_total = calculate_rental_total(
-        item.get("rental_price_per_day", 0),
-        int(qty),
-        rental_start_date.isoformat(),
-        ret_date.isoformat(),
+
+    has_question = st.selectbox(
+        "Do you have any questions?",
+        ["No", "Yes"],
+        key=f"borrow_has_question_{item['item_id']}",
     )
-    st.info(f"Estimated rental total: {format_price(estimated_total)}")
 
     with st.form(f"borrow_form_{item['item_id']}"):
         st.markdown(f"**Borrower:** {user['full_name']} ({user['role']})")
-        purpose = st.text_area("Purpose", placeholder="Explain what you will use the rental item for.")
+        purpose = st.text_area("Purpose", placeholder="Explain what you will use the borrowed item for.")
         additional_needs = st.text_area(
             "What additional items or support do you need? (Optional)",
             placeholder="Share any other resources or support you need...",
@@ -92,11 +90,13 @@ def borrow_item_dialog(item: dict):
                 "Your question",
                 placeholder="Type your question for the administrator...",
             )
-        submitted = st.form_submit_button("Submit Rental Request", type="primary", use_container_width=True)
+        submitted = st.form_submit_button("Submit Borrowing Request", type="primary", use_container_width=True)
 
         if submitted:
             if not purpose.strip():
-                st.error("Please specify a purpose for renting this item.")
+                st.error("Please specify a purpose for borrowing this item.")
+            elif ret_date < rental_start_date:
+                st.error("Return date must be on or after the start date.")
             else:
                 ok, msg = create_borrowing_request(
                     user, item["item_id"], int(qty), purpose, ret_date.isoformat(),
@@ -104,17 +104,28 @@ def borrow_item_dialog(item: dict):
                     rental_start_date.isoformat(),
                 )
                 if ok:
-                    st.success(
-                        f"{msg} Estimated rental total: {format_price(estimated_total)}. "
-                        "You can track this under 'My Requests'."
+                    st.session_state["browse_feedback"] = (
+                        "success",
+                        f"{msg} You can track this under 'My Borrowing Requests'.",
                     )
                     st.rerun()
                 else:
                     st.error(msg)
 
 
-# ── Filters & Search ──────────────────────────────────────────────────
+# ── Availability Overview ─────────────────────────────────────────────
 all_items = get_all_items()
+avail_count = sum(1 for i in all_items if i["available_quantity"] > 2)
+limited_count = sum(1 for i in all_items if 0 < i["available_quantity"] <= 2)
+out_count = sum(1 for i in all_items if i["available_quantity"] == 0)
+
+ov1, ov2, ov3, ov4 = st.columns(4)
+ov1.metric("Total Item Types", len(all_items))
+ov2.metric("Available", avail_count)
+ov3.metric("Limited Stock", limited_count)
+ov4.metric("Out of Stock", out_count)
+
+# ── Filters & Search ──────────────────────────────────────────────────
 categories = sorted(list({i["category"] for i in all_items}))
 
 col_search, col_cat, col_avail = st.columns([2, 1, 1])
@@ -173,9 +184,6 @@ else:
                     <div style="font-size: 0.75rem; color: #475569; font-weight: 600; text-transform: uppercase;">
                         {it['category']}
                     </div>
-                    <div style="font-size: 0.9rem; color: #334155; font-weight: 600; margin-top: 6px;">
-                        {format_price(it.get('rental_price_per_day', 0))} per item / day
-                    </div>
                     <div style="font-size: 0.8rem; color: #435449; margin: 8px 0; min-height: 38px;">
                         {it.get('description') or 'No description provided.'}
                     </div>
@@ -195,13 +203,15 @@ else:
                     st.write(f"**Category:** {it['category']}")
                     st.write(f"**Total Stock:** {it['total_quantity']}")
                     st.write(f"**Available Units:** {it['available_quantity']}")
-                    st.write(f"**Daily Rental Rate:** {format_price(it.get('rental_price_per_day', 0))} per item")
                     st.write(f"**Description:** {it.get('description') or 'N/A'}")
                     st.write(f"**Date Added:** {it.get('created_at') or 'N/A'}")
             with btn_col2:
                 if avail > 0:
-                    if st.button("Rent", key=f"borrow_btn_{it['item_id']}", type="primary", use_container_width=True):
-                        borrow_item_dialog(it)
+                    if user["role"] in ("Student", "Teacher"):
+                        if st.button("Borrow", key=f"borrow_btn_{it['item_id']}", type="primary", use_container_width=True):
+                            borrow_item_dialog(it)
+                    else:
+                        st.button("Admin View", key=f"borrow_btn_{it['item_id']}", disabled=True, use_container_width=True)
                 else:
                     st.button("Unavailable", key=f"borrow_btn_{it['item_id']}", disabled=True, use_container_width=True)
 

@@ -9,34 +9,40 @@ import streamlit as st
 from views.utils import check_auth, page_header, status_badge
 from backend.activity import get_user_notifications, mark_notification_read
 from backend.borrowing import PICKUP_LOCATION, cancel_request, get_user_requests
-from backend.pricing import calculate_rental_total, format_price
 
 
 def render():
     user = check_auth(["Teacher", "Student"])
     page_header(
-        "My Rental Requests",
+        "My Borrowing Requests",
         "Check rental decisions, read updates, and cancel requests that are still pending.",
     )
 
     notifications = get_user_notifications(user["user_id"])
     st.caption("Request updates and pickup instructions appear here. Mark a message as read after reviewing it.")
     if notifications:
-        st.subheader("Recent Notifications")
+        unread = [n for n in notifications if not n["is_read"]]
+        if unread:
+            st.subheader(f"Recent Notifications ({len(unread)} unread)")
+        else:
+            st.subheader("Recent Notifications")
         for notification in notifications:
             with st.container(border=not notification["is_read"]):
                 st.write(notification["title"])
                 st.caption(notification["created_at"])
                 st.write(notification["message"])
-                if not notification["is_read"] and st.button(
-                    "Mark as read",
-                    key=f"mark_notification_read_{notification['notification_id']}",
-                ):
-                    if mark_notification_read(
-                        user["user_id"], notification["notification_id"]
+                if not notification["is_read"]:
+                    if st.button(
+                        "Mark as read",
+                        key=f"mark_notification_read_{notification['notification_id']}",
                     ):
-                        st.rerun()
-                    st.error("Could not update this notification. Please refresh and try again.")
+                        ok = mark_notification_read(
+                            user["user_id"], notification["notification_id"]
+                        )
+                        if ok:
+                            st.rerun()
+                        else:
+                            st.error("Could not update this notification. Please refresh and try again.")
 
     requests = get_user_requests(user)
     if "request_action_message" in st.session_state:
@@ -47,7 +53,7 @@ def render():
             st.error(message)
 
     if not requests:
-        st.info("You have not submitted any rental requests.")
+        st.info("You have not submitted any borrowing requests.")
         return
 
     total     = len(requests)
@@ -83,19 +89,18 @@ def render():
         st.info(f"No {status_filter.lower()} requests found.")
         return
 
+    st.caption(f"Showing {len(filtered)} request(s)")
+
     for req in filtered:
         with st.expander(f"{req['item_name']} — {req['request_status']}", expanded=False):
             if req["request_status"] == "Approved":
                 st.success(
-                    f"Approved. Collect your rental item from the {PICKUP_LOCATION} "
-                    "after making the full cash payment."
+                    f"Approved. Collect your item from the {PICKUP_LOCATION}."
                 )
-            estimate = calculate_rental_total(
-                req["rental_price_per_day"],
-                req["quantity"],
-                req.get("rental_start_date") or req["request_date"],
-                req["expected_return_date"],
-            )
+            elif req["request_status"] == "Rejected":
+                st.error("This request was rejected.")
+                if req.get("admin_remarks"):
+                    st.write(f"**Reason:** {req['admin_remarks']}")
 
             st.markdown(
                 f"""
@@ -105,10 +110,11 @@ def render():
                         {status_badge(req["request_status"])}
                     </div>
                     <div style="font-size: 0.8rem; color: #66766b; margin-top: 6px;">
+                        Request #{req["request_id"]} &nbsp;|&nbsp;
                         Category: {req["category"]} &nbsp;|&nbsp;
-                        Quantity: {req["quantity"]} &nbsp;|&nbsp;
-                        Daily Rate: {format_price(req["rental_price_per_day"])} per item &nbsp;|&nbsp;
-                        Estimated Total: {format_price(estimate)} &nbsp;|&nbsp;
+                        Quantity: {req["quantity"]}
+                    </div>
+                    <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
                         Start: {req.get("rental_start_date") or req["request_date"]} &nbsp;|&nbsp;
                         Expected Return: {req["expected_return_date"]}
                     </div>
@@ -123,6 +129,9 @@ def render():
                 st.write(f"**Additional needs:** {req['additional_needs']}")
             if req.get("borrower_question"):
                 st.write(f"**My question:** {req['borrower_question']}")
+            if req.get("admin_remarks") and req["request_status"] != "Rejected":
+                st.write(f"**Admin remarks:** {req['admin_remarks']}")
+
             if req["request_status"] == "Pending":
                 st.caption("This request is holding its quantity in inventory. Cancel it to release the reserved units.")
                 confirm_cancel = st.checkbox(

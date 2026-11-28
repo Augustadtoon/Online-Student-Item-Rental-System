@@ -9,14 +9,13 @@ from backend.borrowing import (
     record_pickup,
     reject_request,
 )
-from backend.pricing import calculate_rental_total, format_price
 
 
-def _process_request(action: str, request_id: int, admin_user: dict) -> None:
+def _process_request(action: str, request_id: int, admin_user: dict, remarks: str = "") -> None:
     if action == "approve":
-        ok, message = approve_request(admin_user, request_id)
+        ok, message = approve_request(admin_user, request_id, remarks)
     else:
-        ok, message = reject_request(admin_user, request_id)
+        ok, message = reject_request(admin_user, request_id, remarks)
 
     st.session_state["request_feedback"] = (
         "success" if ok else "error",
@@ -27,8 +26,8 @@ def _process_request(action: str, request_id: int, admin_user: dict) -> None:
 
 user = check_auth(["Admin", "Staff"])
 page_header(
-    "Rental Requests",
-    "Review rental requests, then approve or reject each one.",
+    "Borrowing Requests",
+    "Review borrowing requests, then approve or reject each one.",
 )
 
 if "request_feedback" in st.session_state:
@@ -40,16 +39,20 @@ if "request_feedback" in st.session_state:
 
 pending = get_pending_requests(user)
 approved_pickups = get_approved_pickups(user)
-st.metric("Pending Requests", len(pending))
+
+# ── Summary metrics ───────────────────────────────────────────────────
+c1, c2 = st.columns(2)
+c1.metric("Pending Requests", len(pending))
+c2.metric("Awaiting Pickup", len(approved_pickups))
+
 st.caption(
-    "Requested quantities are reserved when submitted. The displayed daily rate is locked for "
-    "this request. Approving starts the rental; "
-    "rejecting releases the reservation back to inventory."
+    "Requested quantities are reserved when submitted. Approving makes the item available "
+    "for pickup; rejecting releases the reservation back to inventory."
 )
 
 st.subheader("Approved — Awaiting Face-to-Face Pickup")
 if not approved_pickups:
-    st.info("No approved rentals are awaiting pickup.")
+    st.info("No approved borrowings are awaiting pickup.")
 else:
     for pickup in approved_pickups:
         with st.container(border=True):
@@ -58,32 +61,27 @@ else:
                 f"{pickup['full_name']} ({pickup['role']})"
             )
             st.caption(
-                f"Quantity: {pickup['quantity']} · Rental period: "
+                f"Quantity: {pickup['quantity']} · Borrowing period: "
                 f"{pickup['rental_start_date']} to {pickup['expected_return_date']} · "
                 f"{pickup['request_source']}"
             )
             if pickup.get("admin_remarks"):
                 st.write(f"**Admin remarks:** {pickup['admin_remarks']}")
+
+            # Check if pickup date has arrived
+            from datetime import date as _date
+            try:
+                start = _date.fromisoformat(pickup["rental_start_date"])
+                if start > _date.today():
+                    st.info(f"Pickup available starting {pickup['rental_start_date']}")
+            except ValueError:
+                pass
+
             condition = st.selectbox(
                 "Condition at pickup",
                 ["Good", "Fair", "Damaged"],
                 key=f"pickup_condition_{pickup['request_id']}",
             )
-            rental_total = calculate_rental_total(
-                pickup["rental_price_per_day"],
-                pickup["quantity"],
-                pickup["rental_start_date"],
-                pickup["expected_return_date"],
-            )
-            if pickup.get("payment_confirmed") == 1:
-                st.success(
-                    f"Cash payment confirmed: {format_price(pickup['payment_amount'])}"
-                )
-            else:
-                st.warning(
-                    f"Confirm the cash payment of {format_price(rental_total)} "
-                    "in Manage Payments before recording pickup."
-                )
             pickup_col, reject_col, _ = st.columns([1, 1, 4])
             if pickup_col.button(
                 "Record Pickup",
@@ -96,10 +94,10 @@ else:
                     pickup["request_id"],
                     condition,
                 )
-                if ok:
-                    st.success(message)
-                else:
-                    st.error(message)
+                st.session_state["request_feedback"] = (
+                    "success" if ok else "error",
+                    message,
+                )
                 st.rerun()
             reject_col.button(
                 "Cancel Approval",
@@ -154,21 +152,21 @@ else:
                 f"**Expected return**\n\n{request['expected_return_date']}"
             )
             rate_col.write(
-                f"**Daily rate**\n\n{format_price(request['rental_price_per_day'])} per item"
+                f"**Start Date**\n\n{request.get('rental_start_date') or request['request_date']}"
             )
-            estimate = calculate_rental_total(
-                request["rental_price_per_day"],
-                request["quantity"],
-                request.get("rental_start_date") or request["request_date"],
-                request["expected_return_date"],
-            )
-            st.write(f"**Estimated rental total:** {format_price(estimate)}")
 
             st.write(f"**Purpose:** {request['purpose']}")
             if request.get("additional_needs"):
                 st.write(f"**Additional needs:** {request['additional_needs']}")
             if request.get("borrower_question"):
-                st.write(f"**Borrower question:** {request['borrower_question']}")
+                st.info(f"**Borrower question:** {request['borrower_question']}")
+
+            # Admin remarks input
+            admin_remarks = st.text_input(
+                "Admin remarks (optional)",
+                key=f"remarks_{request_id}",
+                placeholder="Add a note for the borrower...",
+            )
 
             approve_col, reject_col, _ = st.columns([1, 1, 4])
             approve_col.button(
@@ -177,12 +175,12 @@ else:
                 type="primary",
                 use_container_width=True,
                 on_click=_process_request,
-                args=("approve", request_id, user),
+                args=("approve", request_id, user, admin_remarks),
             )
             reject_col.button(
                 "Reject",
                 key=f"reject_req_{request_id}",
                 use_container_width=True,
                 on_click=_process_request,
-                args=("reject", request_id, user),
+                args=("reject", request_id, user, admin_remarks),
             )

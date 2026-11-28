@@ -1,33 +1,32 @@
 """
 views/submit_request.py
 -----------------------
-Rental request submission page for Teachers and Students.
+Borrowing request submission page for Teachers and Students.
 Minimalist layout without symbols.
 """
 
 import streamlit as st
-from datetime import date
+from datetime import date, timedelta
 from views.utils import check_auth, page_header
 from backend.items import get_available_items
 from backend.borrowing import create_borrowing_request
-from backend.pricing import calculate_rental_total, format_price
 
 
 def render():
     user = check_auth(["Teacher", "Student"])
     page_header(
-        "Request a Rental",
-        "Send a rental request to the administrator for review.",
+        "Request to Borrow",
+        "Send a borrowing request to the administrator for review.",
     )
     st.caption(
-        "Rates are charged per item per day. Available quantities exclude existing reservations; "
+        "Available quantities exclude existing reservations; "
         "a rejected or canceled request releases the reserved quantity."
     )
 
     items = get_available_items()
 
     if not items:
-        st.info("No items are currently available for rent.")
+        st.info("No items are currently available to borrow.")
         return
 
     item_labels = [
@@ -51,19 +50,16 @@ def render():
         st.markdown('<div class="glass-card">', unsafe_allow_html=True)
 
         st.subheader("Request Details")
-        st.caption("Choose the item and rental period, provide a purpose, and review the estimated total.")
-
-        has_question = st.selectbox(
-            "Do you have any questions?",
-            ["No", "Yes"],
-            key="submit_request_has_question",
-        )
+        st.caption("Choose the item and borrowing period, then provide a purpose.")
 
         selected_label = st.selectbox("Item", item_labels, index=default_idx)
         selected_item = label_to_item[selected_label]
-        st.write(
-            f"**Daily rate:** {format_price(selected_item.get('rental_price_per_day', 0))} per item"
-        )
+
+        # Show item info
+        if selected_item.get("description"):
+            st.caption(f"Description: {selected_item['description']}")
+        st.caption(f"Category: {selected_item['category']}")
+
         quantity = st.number_input(
             "Quantity",
             min_value=1,
@@ -72,27 +68,26 @@ def render():
             step=1,
         )
         rental_start_date = st.date_input(
-            "Rental Start Date",
+            "Borrowing Start Date",
             min_value=date.today(),
             value=date.today(),
         )
         return_date = st.date_input(
             "Expected Return Date",
             min_value=rental_start_date,
-            value=rental_start_date,
+            value=rental_start_date + timedelta(days=1) if rental_start_date == date.today() else rental_start_date,
         )
-        estimated_total = calculate_rental_total(
-            selected_item.get("rental_price_per_day", 0),
-            int(quantity),
-            rental_start_date.isoformat(),
-            return_date.isoformat(),
+
+        has_question = st.selectbox(
+            "Do you have any questions for the administrator?",
+            ["No", "Yes"],
+            key="submit_request_has_question",
         )
-        st.info(f"Estimated rental total: {format_price(estimated_total)}")
 
         with st.form("borrow_request_form", clear_on_submit=True):
             purpose = st.text_area(
                 "Purpose",
-                placeholder="Explain what you will use the rental item for...",
+                placeholder="Explain what you will use the borrowed item for...",
             )
 
             additional_needs = st.text_area(
@@ -106,11 +101,13 @@ def render():
                     placeholder="Type your question for the administrator...",
                 )
 
-            submitted = st.form_submit_button("Submit Rental Request", type="primary", use_container_width=True)
+            submitted = st.form_submit_button("Submit Borrowing Request", type="primary", use_container_width=True)
 
         if submitted:
             if not purpose.strip():
-                st.error("Please provide a purpose for renting.")
+                st.error("Please provide a purpose for borrowing.")
+            elif return_date < rental_start_date:
+                st.error("Return date must be on or after the start date.")
             else:
                 return_date_str = return_date.isoformat()
                 ok, msg = create_borrowing_request(
@@ -124,10 +121,7 @@ def render():
                     rental_start_date.isoformat(),
                 )
                 if ok:
-                    st.success(
-                        f"{msg} Estimated rental total: {format_price(estimated_total)}. "
-                        "The quantity is reserved while awaiting approval."
-                    )
+                    st.success(f"{msg} The quantity is reserved while awaiting approval.")
                     if "selected_item_id" in st.session_state:
                         del st.session_state["selected_item_id"]
                 else:

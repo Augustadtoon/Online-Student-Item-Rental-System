@@ -9,7 +9,13 @@ Three tabs:
 """
 
 import streamlit as st
-from backend.auth import login_user, register_user, admin_exists, create_initial_admin
+from backend.auth import (
+    admin_exists,
+    create_initial_admin,
+    issue_session_token,
+    login_user,
+    register_user,
+)
 
 
 def _welcome_header():
@@ -27,10 +33,10 @@ def _welcome_header():
                 </p>
             </div>
             <h1 style="margin: 0 0 8px; color: #0f172a; font-size: 1.8rem; line-height: 1.2; font-weight: 700; letter-spacing: -0.03em;">
-                Item Rental &amp; Tracking
+                Item Borrowing &amp; Tracking
             </h1>
             <p style="color: #64748b; font-size: 0.9rem; line-height: 1.5; margin: 0;">
-                Browse rental items, submit requests, and track rental periods and costs.
+                Browse school items, submit borrowing requests, and track return dates.
             </p>
         </div>
         """,
@@ -46,6 +52,13 @@ with center:
 
     _welcome_header()
 
+    current_user = st.session_state.get("user")
+    if current_user is not None:
+        st.info(
+            f"You are signed in as {current_user['full_name']} "
+            f"({current_user['role']}). Sign in below to switch accounts."
+        )
+
     show_admin_tab = not admin_exists()
     tab_labels = ["Login", "Register"]
     if show_admin_tab:
@@ -55,7 +68,7 @@ with center:
 
     # ── TAB 1: Login ──────────────────────────────────────────────────
     with tabs[0]:
-        st.caption("Sign in with your school account to access the rental system.")
+        st.caption("Sign in with your school account to access the borrowing system.")
         with st.form("login_form"):
             username = st.text_input("Username", placeholder="Enter username")
             password = st.text_input("Password", type="password", placeholder="Enter password")
@@ -68,6 +81,7 @@ with center:
                 success, result = login_user(username.strip(), password)
                 if success:
                     st.session_state.user = result
+                    st.query_params["session"] = issue_session_token(result["user_id"])
                     st.rerun()
                 else:
                     st.error(result)

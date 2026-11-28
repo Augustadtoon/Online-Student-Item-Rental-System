@@ -20,15 +20,15 @@ def reports_page():
     user = check_auth(["Admin", "Staff"])
     page_header(
         "Reports & Export",
-        "Review rental history, item trends, return conditions, and renter activity.",
+        "Review borrowing history, item trends, return conditions, and borrower activity.",
     )
 
     tab_report, tab_items, tab_condition, tab_borrowers, tab_export = st.tabs(
         [
-            "Rental History",
+            "Borrowing History",
             "Item Analytics",
             "Damaged & Missing",
-            "Renter History",
+            "Borrower History",
             "CSV Export",
         ]
     )
@@ -48,10 +48,16 @@ def reports_page():
     elif period == "This month":
         start_date = today.replace(day=1)
     elif period == "Custom range":
-        start_date, end_date = st.date_input(
+        date_range = st.date_input(
             "Date range",
             value=(today - timedelta(days=30), today),
         )
+        if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
+            start_date, end_date = date_range
+        elif isinstance(date_range, (tuple, list)) and len(date_range) == 1:
+            start_date = end_date = date_range[0]
+        else:
+            start_date = end_date = date_range
 
     if not df.empty and period != "All time":
         borrowed_dates = pd.to_datetime(df["Date Borrowed"], errors="coerce").dt.date
@@ -65,10 +71,10 @@ def reports_page():
 
     # ── Tab 1: Rental History ─────────────────────────────────────────
     with tab_report:
-        st.caption("The ledger lists renters, items, daily rates, estimated totals, dates, conditions, and status.")
+        st.caption("The ledger lists borrowers, items, dates, conditions, and status.")
 
         if df.empty:
-            st.info("No rental records found.")
+            st.info("No borrowing records found.")
         else:
             st.dataframe(df, use_container_width=True, hide_index=True)
 
@@ -86,16 +92,16 @@ def reports_page():
             with s2:
                 st.metric("Returned", total_returned)
             with s3:
-                st.metric("Currently Rented", total_active)
+                st.metric("Currently Borrowed", total_active)
             with s4:
                 st.metric("Overdue", total_overdue)
 
     # ── Tab 2: Item Analytics ─────────────────────────────────────────
     with tab_items:
         if df.empty:
-            st.info("No rental records are available for item analytics.")
+            st.info("No borrowing records are available for item analytics.")
         else:
-            st.subheader("Most Rented Items")
+            st.subheader("Most Borrowed Items")
             item_totals = (
                 df.groupby(["Item", "Category"], as_index=False)
                 .agg(
@@ -110,7 +116,7 @@ def reports_page():
             )
             st.dataframe(item_totals, use_container_width=True, hide_index=True)
 
-            st.subheader("Rental Trend")
+            st.subheader("Borrowing Trend")
             trend_data = df.copy()
             trend_data["Month"] = pd.to_datetime(
                 trend_data["Date Borrowed"], errors="coerce"

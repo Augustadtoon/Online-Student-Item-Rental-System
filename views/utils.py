@@ -13,13 +13,16 @@ from backend.auth import require_role
 
 # ── Status to CSS badge class mapping ─────────────────────────────────
 _STATUS_CLASSES = {
-    "Approved": "badge-success",
-    "Pending":  "badge-warning",
-    "Rejected": "badge-danger",
-    "Inactive": "badge-neutral",
-    "Borrowed": "badge-info",
-    "Returned": "badge-success",
-    "Overdue":  "badge-danger",
+    "Approved":              "badge-success",
+    "Pending":               "badge-warning",
+    "Rejected":              "badge-danger",
+    "Inactive":              "badge-neutral",
+    "Borrowed":              "badge-info",
+    "Returned":              "badge-success",
+    "Overdue":               "badge-danger",
+    "Available":             "badge-success",
+    "Limited Availability":  "badge-warning",
+    "Out of Stock":          "badge-danger",
 }
 
 

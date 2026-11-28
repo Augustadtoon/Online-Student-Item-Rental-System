@@ -15,7 +15,7 @@ def dashboard_page():
     user = check_auth(["Admin", "Staff"])
     page_header(
         "Dashboard",
-        "A quick overview of rental inventory, pending requests, and items due back.",
+        "A quick overview of borrowing inventory, pending requests, and items due back.",
     )
 
     metrics, inventory, overdue_items = get_admin_dashboard_data(user)
@@ -25,7 +25,7 @@ def dashboard_page():
 
     for column, label, key in zip(
         first_row,
-        ("Registered Students", "Rental Item Types", "Available Units", "Active Rentals"),
+        ("Registered Students", "Borrowing Item Types", "Available Units", "Active Borrows"),
         ("registered_students", "item_types", "available_units", "active_rentals"),
     ):
         column.metric(label=label, value=metrics[key])
@@ -73,7 +73,7 @@ def dashboard_page():
 
     st.divider()
 
-    st.subheader("Recent Rental Transactions")
+    st.subheader("Recent Borrowing Transactions")
     recent = get_recent_transactions(user)
     if recent:
         recent_df = pd.DataFrame(recent).rename(columns={
@@ -86,7 +86,7 @@ def dashboard_page():
         })
         st.dataframe(recent_df, use_container_width=True, hide_index=True)
     else:
-        st.info("No rental transactions have been recorded.")
+        st.info("No borrowing transactions have been recorded.")
 
     st.divider()
 
@@ -119,8 +119,8 @@ def dashboard_page():
         st.caption("Manage Items")
         st.write("Add new inventory items or update current stock levels.")
     with qa2:
-        st.caption("Rental Requests")
-        st.write("Review, approve, or reject pending rental requests.")
+        st.caption("Borrowing Requests")
+        st.write("Review, approve, or reject pending borrowing requests.")
     with qa3:
         st.caption("Reports & Export")
         st.write("View rental history and download CSV records.")

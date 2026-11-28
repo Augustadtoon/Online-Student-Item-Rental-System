@@ -111,7 +111,7 @@ def add_item(
     category: str,
     description: str,
     total_qty: int,
-    rental_price_per_day: float,
+    rental_price_per_day: float = 0,
     image_data: bytes | None = None,
 ) -> tuple[bool, str]:
     """
@@ -131,9 +131,7 @@ def add_item(
         return False, "Category cannot be empty."
     if not isinstance(total_qty, int) or total_qty < 0:
         return False, "Total quantity must be a non-negative whole number."
-    normalized_rental_price = _normalize_rental_price(rental_price_per_day)
-    if normalized_rental_price is None:
-        return False, "Daily rental price must be greater than zero."
+    normalized_rental_price = 0
     valid_image, image_message = _validate_image_data(image_data)
     if not valid_image:
         return False, image_message
@@ -166,7 +164,7 @@ def update_item(
     category: str,
     description: str,
     total_qty: int,
-    rental_price_per_day: float,
+    rental_price_per_day: float = 0,
     image_data: bytes | None = None,
 ) -> tuple[bool, str]:
     """
@@ -187,9 +185,7 @@ def update_item(
         return False, "Item name cannot be empty."
     if not category.strip():
         return False, "Category cannot be empty."
-    normalized_rental_price = _normalize_rental_price(rental_price_per_day)
-    if normalized_rental_price is None:
-        return False, "Daily rental price must be greater than zero."
+    normalized_rental_price = 0
     valid_image, image_message = _validate_image_data(image_data)
     if not valid_image:
         return False, image_message

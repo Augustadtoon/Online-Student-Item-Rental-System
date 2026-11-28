@@ -12,7 +12,76 @@ Handles everything related to users:
 
 import re
 import bcrypt
+import hashlib
+import hmac
+import time
 from backend.database import get_connection
+
+
+SESSION_LIFETIME_SECONDS = 7 * 24 * 60 * 60
+
+
+def issue_session_token(user_id: int) -> str:
+    """Create a signed, time-limited token for a browser reload."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT password_hash FROM users WHERE user_id = ?",
+        (int(user_id),),
+    ).fetchone()
+    conn.close()
+    if row is None:
+        raise ValueError("Cannot create a session for a missing user.")
+
+    expires_at = int(time.time()) + SESSION_LIFETIME_SECONDS
+    payload = f"{int(user_id)}:{expires_at}"
+    signature = hmac.new(
+        row["password_hash"].encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{payload}:{signature}"
+
+
+def get_session_user(token: str) -> dict | None:
+    """Verify a session token and return the latest approved user record."""
+    if not isinstance(token, str):
+        return None
+    try:
+        user_id_text, expires_text, signature = token.split(":")
+        user_id = int(user_id_text)
+        expires_at = int(expires_text)
+    except (TypeError, ValueError):
+        return None
+
+    if expires_at < int(time.time()):
+        return None
+
+    payload = f"{user_id_text}:{expires_text}"
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT * FROM users WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    conn.close()
+    if row is None or row["account_status"] != "Approved":
+        return None
+    expected_signature = hmac.new(
+        row["password_hash"].encode("utf-8"),
+        payload.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+    if not hmac.compare_digest(signature, expected_signature):
+        return None
+
+    return {
+        "user_id": row["user_id"],
+        "full_name": row["full_name"],
+        "username": row["username"],
+        "role": row["role"],
+        "account_status": row["account_status"],
+        "email": row["email"],
+        "contact_number": row["contact_number"],
+    }
 
 
 # ======================================================================

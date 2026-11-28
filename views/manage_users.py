@@ -21,6 +21,15 @@ page_header(
     "Approve student, teacher, and staff accounts or update access for existing users.",
 )
 
+if "manage_users_feedback" in st.session_state:
+    fb_type, fb_msg = st.session_state.pop("manage_users_feedback")
+    if fb_type == "success":
+        st.success(fb_msg)
+    elif fb_type == "warning":
+        st.warning(fb_msg)
+    else:
+        st.error(fb_msg)
+
 tab_pending, tab_all = st.tabs(["Pending Approvals", "All Users"])
 
 # ── Tab 1: Pending Approvals ──────────────────────────────────────────
@@ -33,16 +42,16 @@ with tab_pending:
     else:
         st.caption(f"{len(pending)} pending registration(s)")
 
-        for u in pending:
+        for pending_user in pending:
             with st.container():
                 st.markdown(
                     f"""
                     <div class="glass-card">
-                        <div style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{u['full_name']}</div>
+                        <div style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{pending_user['full_name']}</div>
                         <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
-                            Username: {u['username']} &nbsp;|&nbsp;
-                            Role: {u['role']} &nbsp;|&nbsp;
-                            Registered: {u['created_at']}
+                            Username: {pending_user['username']} &nbsp;|&nbsp;
+                            Role: {pending_user['role']} &nbsp;|&nbsp;
+                            Registered: {pending_user['created_at']}
                         </div>
                     </div>
                     """,
@@ -50,10 +59,10 @@ with tab_pending:
                 )
                 profile_details = " · ".join(
                     value for value in (
-                        f"School ID: {u['school_id']}" if u.get("school_id") else "",
-                        u.get("grade_department", ""),
-                        f"Contact: {u['contact_number']}" if u.get("contact_number") else "",
-                        f"Email: {u['email']}" if u.get("email") else "",
+                        f"School ID: {pending_user['school_id']}" if pending_user.get("school_id") else "",
+                        pending_user.get("grade_department", ""),
+                        f"Contact: {pending_user['contact_number']}" if pending_user.get("contact_number") else "",
+                        f"Email: {pending_user['email']}" if pending_user.get("email") else "",
                     ) if value
                 )
                 if profile_details:
@@ -62,21 +71,21 @@ with tab_pending:
                 col_approve, col_reject, _spacer = st.columns([1, 1, 4])
 
                 with col_approve:
-                    if st.button("Approve", key=f"approve_{u['user_id']}", type="primary", use_container_width=True):
-                        ok, msg = set_account_status(user, u["user_id"], "Approved")
-                        if ok:
-                            st.success(msg)
-                        else:
-                            st.error(msg)
+                    if st.button("Approve", key=f"approve_{pending_user['user_id']}", type="primary", use_container_width=True):
+                        ok, msg = set_account_status(user, pending_user["user_id"], "Approved")
+                        st.session_state["manage_users_feedback"] = (
+                            "success" if ok else "error",
+                            msg,
+                        )
                         st.rerun()
 
                 with col_reject:
-                    if st.button("Reject", key=f"reject_{u['user_id']}", use_container_width=True):
-                        ok, msg = set_account_status(user, u["user_id"], "Rejected")
-                        if ok:
-                            st.warning(msg)
-                        else:
-                            st.error(msg)
+                    if st.button("Reject", key=f"reject_{pending_user['user_id']}", use_container_width=True):
+                        ok, msg = set_account_status(user, pending_user["user_id"], "Rejected")
+                        st.session_state["manage_users_feedback"] = (
+                            "warning" if ok else "error",
+                            msg,
+                        )
                         st.rerun()
 
                 st.divider()
@@ -129,10 +138,10 @@ with tab_all:
 
             if submitted:
                 ok, msg = set_account_status(user, int(target_id), new_status)
-                if ok:
-                    st.success(msg)
-                else:
-                    st.error(msg)
+                st.session_state["manage_users_feedback"] = (
+                    "success" if ok else "error",
+                    msg,
+                )
                 st.rerun()
 
     with st.expander("Change User Role"):
@@ -152,8 +161,8 @@ with tab_all:
 
             if role_submitted:
                 ok, msg = update_user_role(user, int(role_target_id), new_role)
-                if ok:
-                    st.success(msg)
-                else:
-                    st.error(msg)
+                st.session_state["manage_users_feedback"] = (
+                    "success" if ok else "error",
+                    msg,
+                )
                 st.rerun()

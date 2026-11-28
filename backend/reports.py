@@ -9,7 +9,6 @@ Provides dashboard summary counts and detailed reports for the Admin.
 
 import io
 import pandas as pd
-from backend.pricing import calculate_rental_total
 from backend.database import get_connection
 from backend.auth import require_role
 from backend.borrowing import get_overdue_items   # triggers overdue flip
@@ -193,7 +192,6 @@ def generate_borrowing_report(admin_user: dict) -> pd.DataFrame:
             i.item_name             AS "Item",
             i.category              AS "Category",
             rec.quantity            AS "Qty",
-            rec.rental_price_per_day AS "Daily Rate",
             rec.date_borrowed       AS "Date Borrowed",
             rec.expected_return_date AS "Expected Return",
             rec.actual_return_date  AS "Actual Return",
@@ -213,14 +211,6 @@ def generate_borrowing_report(admin_user: dict) -> pd.DataFrame:
         return pd.DataFrame()
 
     records = [dict(row) for row in rows]
-    for record in records:
-        rental_end_date = record["Actual Return"] or record["Expected Return"]
-        record["Rental Total"] = calculate_rental_total(
-            record["Daily Rate"],
-            record["Qty"],
-            record["Date Borrowed"],
-            rental_end_date,
-        )
     return pd.DataFrame(records)
 
 

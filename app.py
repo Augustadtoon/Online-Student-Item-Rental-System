@@ -11,6 +11,7 @@ Run with:  py -3.11 -m streamlit run app.py
 
 import streamlit as st
 import sqlite3
+from backend.auth import get_session_user
 from backend.database import initialize_database
 from backend.activity import (
     generate_due_notifications,
@@ -22,7 +23,7 @@ from backend.backups import create_weekly_backup
 
 # ── Page config ────────────────────────────────────────────────────────
 st.set_page_config(
-    page_title="School Item Rental System",
+    page_title="School Item Borrowing System",
     layout="wide",
     initial_sidebar_state="auto",
 )
@@ -38,6 +39,13 @@ _initialize_local_database()
 # ── Session state defaults ────────────────────────────────────────────
 if "user" not in st.session_state:
     st.session_state.user = None
+
+if st.session_state.user is None and "session" in st.query_params:
+    restored_user = get_session_user(st.query_params["session"])
+    if restored_user is not None:
+        st.session_state.user = restored_user
+    else:
+        st.query_params.pop("session", None)
 
 # ── Minimalist CSS ────────────────────────────────────────────────────
 st.markdown("""
@@ -428,13 +436,14 @@ elif user["role"] == "Admin":
         "Administration": [
             st.Page("views/dashboard.py",         title="Dashboard", icon=":material/dashboard:"),
             st.Page("views/manage_items.py",       title="Manage Items", icon=":material/inventory_2:"),
-            st.Page("views/manage_payments.py",    title="Manage Payments", icon=":material/payments:"),
-            st.Page("views/borrowing_requests.py", title="Rental Requests", icon=":material/request_page:"),
-            st.Page("views/walk_in.py",            title="Walk-in Rentals", icon=":material/storefront:"),
-            st.Page("views/active_borrows.py",     title="Active Rentals", icon=":material/swap_horiz:"),
+            st.Page("views/borrowing_requests.py", title="Borrowing Requests", icon=":material/request_page:"),
+            st.Page("views/walk_in.py",            title="Walk-in Borrowings", icon=":material/storefront:"),
+            st.Page("views/active_borrows.py",     title="Active Borrows", icon=":material/swap_horiz:"),
+            st.Page("views/manage_users.py",       title="Manage Users", icon=":material/group:"),
             st.Page("views/reports.py",            title="Reports & Export", icon=":material/assessment:"),
         ],
         "Account": [
+            st.Page("views/login.py", title="Login / Switch Account", icon=":material/switch_account:"),
             st.Page("views/change_password.py", title="Change Password", icon=":material/password:"),
             st.Page("views/profile.py",         title="My Profile", icon=":material/person:"),
         ]
@@ -445,13 +454,13 @@ elif user["role"] == "Staff":
         "Rental Management": [
             st.Page("views/dashboard.py",         title="Dashboard", icon=":material/dashboard:"),
             st.Page("views/manage_items.py",       title="Manage Items", icon=":material/inventory_2:"),
-            st.Page("views/manage_payments.py",    title="Manage Payments", icon=":material/payments:"),
-            st.Page("views/borrowing_requests.py", title="Rental Requests", icon=":material/request_page:"),
-            st.Page("views/walk_in.py",            title="Walk-in Rentals", icon=":material/storefront:"),
-            st.Page("views/active_borrows.py",     title="Active Rentals", icon=":material/swap_horiz:"),
+            st.Page("views/borrowing_requests.py", title="Borrowing Requests", icon=":material/request_page:"),
+            st.Page("views/walk_in.py",            title="Walk-in Borrowings", icon=":material/storefront:"),
+            st.Page("views/active_borrows.py",     title="Active Borrows", icon=":material/swap_horiz:"),
             st.Page("views/reports.py",            title="Reports & Export", icon=":material/assessment:"),
         ],
         "Account": [
+            st.Page("views/login.py", title="Login / Switch Account", icon=":material/switch_account:"),
             st.Page("views/change_password.py", title="Change Password", icon=":material/password:"),
             st.Page("views/profile.py",         title="My Profile", icon=":material/person:"),
         ]
@@ -459,14 +468,15 @@ elif user["role"] == "Staff":
 
 else:  # Teacher or Student
     pages = {
-        "Rentals": [
+        "Borrowings": [
             st.Page("views/student_dashboard.py", title="My Dashboard", icon=":material/dashboard:"),
-            st.Page("views/browse_items.py",   title="Rental Catalog", icon=":material/category:"),
-            st.Page("views/submit_request.py", title="Request a Rental", icon=":material/add_circle:"),
-            st.Page("views/my_requests.py",    title="My Rental Requests", icon=":material/list_alt:"),
-            st.Page("views/my_history.py",     title="Rental History", icon=":material/history:"),
+            st.Page("views/browse_items.py",   title="Item Catalog", icon=":material/category:"),
+            st.Page("views/submit_request.py", title="Request to Borrow", icon=":material/add_circle:"),
+            st.Page("views/my_requests.py",    title="My Borrowing Requests", icon=":material/list_alt:"),
+            st.Page("views/my_history.py",     title="Borrowing History", icon=":material/history:"),
         ],
         "Account": [
+            st.Page("views/login.py", title="Login / Switch Account", icon=":material/switch_account:"),
             st.Page("views/change_password.py", title="Change Password", icon=":material/password:"),
             st.Page("views/profile.py",         title="My Profile", icon=":material/person:"),
         ]
@@ -510,7 +520,7 @@ if user is not None:
             </svg>
             <div style="font-weight:700;font-size:0.9rem;line-height:1.2;color:#0f172a;">
                 School Resource Hub
-                <div style="font-size:0.65rem;letter-spacing:0.08em;font-weight:600;margin-top:3px;">ITEM RENTAL SYSTEM</div>
+                <div style="font-size:0.65rem;letter-spacing:0.08em;font-weight:600;margin-top:3px;">ITEM BORROWING SYSTEM</div>
             </div>
         </div>
         """, unsafe_allow_html=True)
@@ -538,6 +548,7 @@ if user is not None:
         st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
         if st.button("Logout", use_container_width=True, key="global_logout"):
             st.session_state.user = None
+            st.query_params.pop("session", None)
             st.rerun()
         st.divider()
 

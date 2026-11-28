@@ -1,33 +1,119 @@
 """
 views/manage_items.py
 ---------------------
-Admin-only page for managing school inventory.
-Minimalist layout without symbols.
+Admin and Staff page for managing school inventory.
+Provides organized stock monitoring, search/filters, and item CRUD.
 """
 
 import streamlit as st
 import pandas as pd
 from views.utils import check_auth, page_header
 from backend.items import get_all_items, get_item_by_id, add_item, update_item, delete_item
-from backend.pricing import CURRENCY_LABEL, format_price
 from backend.categories import get_categories, add_category, delete_category
 
 user = check_auth(["Admin", "Staff"])
 page_header(
     "Manage Items",
-    "Maintain the rental catalog, daily rates, and stock quantities.",
+    "Maintain the school borrowing catalog, monitor stock levels, and organize categories.",
 )
+
+if "manage_items_feedback" in st.session_state:
+    fb_type, fb_msg = st.session_state.pop("manage_items_feedback")
+    if fb_type == "success":
+        st.success(fb_msg)
+    else:
+        st.error(fb_msg)
 
 CATEGORIES = get_categories()
 
-tab_add, tab_inventory, tab_edit, tab_delete, tab_categories = st.tabs(
-    ["Add Item", "Inventory", "Edit Item", "Delete Item", "Categories"]
+tab_inventory, tab_add, tab_edit, tab_delete, tab_categories = st.tabs(
+    ["Inventory", "Add Item", "Edit Item", "Delete Item", "Categories"]
 )
 
-# ── Tab 1: Add Item ───────────────────────────────────────────────────
+# ── Tab 1: Inventory ──────────────────────────────────────────────────
+with tab_inventory:
+    st.caption("Monitor all school items, total stock, and units currently available for borrowing.")
+    items = get_all_items()
+
+    if not items:
+        st.info("No items in inventory.")
+    else:
+        total_items = len(items)
+        total_units = sum(i["total_quantity"] for i in items)
+        avail_units = sum(i["available_quantity"] for i in items)
+        out_or_reserved = total_units - avail_units
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Total Item Types", total_items)
+        m2.metric("Total Units", total_units)
+        m3.metric("Available Now", avail_units)
+        m4.metric("Borrowed / Reserved", out_or_reserved)
+
+        st.divider()
+
+        col_search, col_cat, col_stock = st.columns([2, 1, 1])
+        with col_search:
+            inv_search = st.text_input(
+                "Search inventory",
+                placeholder="Search by item name, ID, or description...",
+                key="inv_search",
+            ).strip().lower()
+        with col_cat:
+            inv_cats = ["All Categories"] + sorted({i["category"] for i in items})
+            inv_cat = st.selectbox("Category", inv_cats, key="inv_cat")
+        with col_stock:
+            inv_stock = st.selectbox(
+                "Stock Status",
+                ["All", "In Stock", "Low Stock (1-2)", "Out of Stock"],
+                key="inv_stock",
+            )
+
+        filtered = items
+        if inv_search:
+            filtered = [
+                i for i in filtered
+                if inv_search in i["item_name"].lower()
+                or inv_search in (i.get("description") or "").lower()
+                or inv_search == str(i["item_id"])
+            ]
+        if inv_cat != "All Categories":
+            filtered = [i for i in filtered if i["category"] == inv_cat]
+        if inv_stock == "In Stock":
+            filtered = [i for i in filtered if i["available_quantity"] > 2]
+        elif inv_stock == "Low Stock (1-2)":
+            filtered = [i for i in filtered if 0 < i["available_quantity"] <= 2]
+        elif inv_stock == "Out of Stock":
+            filtered = [i for i in filtered if i["available_quantity"] == 0]
+
+        st.caption(f"Showing {len(filtered)} of {total_items} item(s)")
+
+        if not filtered:
+            st.info("No items match your filter criteria.")
+        else:
+            df = pd.DataFrame(filtered)
+            df["Status"] = df["available_quantity"].apply(
+                lambda q: "Out of Stock" if q == 0 else ("Low Stock" if q <= 2 else "Available")
+            )
+            df = df.rename(columns={
+                "item_id":            "ID",
+                "item_name":          "Item Name",
+                "category":           "Category",
+                "description":        "Description",
+                "total_quantity":     "Total Qty",
+                "available_quantity": "Available Qty",
+                "created_at":         "Date Added",
+            })
+            st.dataframe(
+                df[["ID", "Item Name", "Category", "Status",
+                    "Available Qty", "Total Qty", "Description", "Date Added"]],
+                use_container_width=True,
+                hide_index=True,
+            )
+
+# ── Tab 2: Add Item ───────────────────────────────────────────────────
 with tab_add:
-    st.caption("Add a rental item and set its rate per unit per day.")
-    with st.form("add_item_form"):
+    st.caption("Add an item and set its available quantity.")
+    with st.form("add_item_form", clear_on_submit=True):
         item_name = st.text_input("Item Name")
         category = st.selectbox("Category", options=CATEGORIES)
         description = st.text_area("Description", placeholder="Item specifications or description")
@@ -38,73 +124,35 @@ with tab_add:
             help="The image is stored in the local database and works without internet.",
         )
         total_quantity = st.number_input("Total Quantity", min_value=0, step=1, value=1)
-        rental_price_per_day = st.number_input(
-            f"Daily Rental Price ({CURRENCY_LABEL} per item)",
-            min_value=0.01,
-            step=0.01,
-            value=100.0,
-            format="%.2f",
-        )
-
-        submitted = st.form_submit_button("Add Rental Item", type="primary")
+        submitted = st.form_submit_button("Add Borrowing Item", type="primary")
 
         if submitted:
             ok, msg = add_item(
                 user, item_name, category, description, int(total_quantity),
-                float(rental_price_per_day),
+                0,
                 uploaded_image.getvalue() if uploaded_image else None,
             )
-            if ok:
-                st.success(msg)
-            else:
-                st.error(msg)
+            st.session_state["manage_items_feedback"] = (
+                "success" if ok else "error",
+                msg,
+            )
             st.rerun()
-
-# ── Tab 2: Inventory ──────────────────────────────────────────────────
-with tab_inventory:
-    st.caption("Review rental rates, stock levels, and currently available units.")
-    items = get_all_items()
-
-    if not items:
-        st.info("No items in inventory.")
-    else:
-        df = pd.DataFrame(items)
-        df = df.rename(columns={
-            "item_id":            "ID",
-            "item_name":          "Item Name",
-            "category":           "Category",
-            "description":        "Description",
-            "total_quantity":     "Total Quantity",
-            "available_quantity": "Available Quantity",
-            "rental_price_per_day": "Daily Rate",
-            "image_data":          "Image",
-            "created_at":         "Date Added",
-        })
-        st.dataframe(
-            df[["ID", "Item Name", "Category", "Description",
-                "Total Quantity", "Available Quantity", "Daily Rate", "Date Added"]].assign(
-                    **{"Daily Rate": df["Daily Rate"].map(format_price)}
-                ),
-            use_container_width=True,
-            hide_index=True,
-        )
-
-        total_items = len(items)
-        total_units = sum(i["total_quantity"] for i in items)
-        col1, col2 = st.columns(2)
-        col1.metric("Total Items", total_items)
-        col2.metric("Total Units", total_units)
 
 # ── Tab 3: Edit Item ──────────────────────────────────────────────────
 with tab_edit:
-    st.caption("Enter an item ID to update its details, daily rental rate, or stock.")
-    edit_id = st.number_input("Item ID to edit", min_value=1, step=1, key="edit_item_id")
-    item_data = get_item_by_id(int(edit_id))
-
-    if item_data is None:
-        st.caption("Enter a valid Item ID to load its details.")
+    st.caption("Select an item to update its details or stock quantity.")
+    all_items_for_edit = get_all_items()
+    if not all_items_for_edit:
+        st.info("No items available to edit.")
     else:
-        st.caption(f"Editing: {item_data['item_name']} (ID {item_data['item_id']})")
+        edit_labels = [
+            f"#{it['item_id']} — {it['item_name']} ({it['available_quantity']}/{it['total_quantity']} avail)"
+            for it in all_items_for_edit
+        ]
+        edit_map = dict(zip(edit_labels, all_items_for_edit))
+        selected_edit_label = st.selectbox("Select Item to Edit", edit_labels, key="edit_item_select")
+        item_data = edit_map[selected_edit_label]
+        edit_id = item_data["item_id"]
 
         try:
             cat_index = CATEGORIES.index(item_data["category"])
@@ -114,7 +162,7 @@ with tab_edit:
         with st.form("edit_item_form"):
             new_name = st.text_input("Item Name", value=item_data["item_name"])
             new_category = st.selectbox("Category", options=CATEGORIES, index=cat_index)
-            new_description = st.text_area("Description", value=item_data.get("description", ""))
+            new_description = st.text_area("Description", value=item_data.get("description") or "")
             if item_data.get("image_data"):
                 st.image(item_data["image_data"], width=180)
             new_image = st.file_uploader(
@@ -129,15 +177,7 @@ with tab_edit:
                 step=1,
                 value=item_data["total_quantity"],
             )
-            new_rental_price_per_day = st.number_input(
-                f"Daily Rental Price ({CURRENCY_LABEL} per item)",
-                min_value=0.01,
-                step=0.01,
-                value=max(float(item_data.get("rental_price_per_day", 0)), 0.01),
-                format="%.2f",
-            )
-
-            submitted = st.form_submit_button("Update Rental Item", type="primary")
+            submitted = st.form_submit_button("Update Borrowing Item", type="primary")
 
             if submitted:
                 ok, msg = update_item(
@@ -147,14 +187,54 @@ with tab_edit:
                     new_category,
                     new_description,
                     int(new_total_qty),
-                    float(new_rental_price_per_day),
+                    0,
                     new_image.getvalue() if new_image else None,
                 )
-                if ok:
-                    st.success(msg)
-                else:
-                    st.error(msg)
+                st.session_state["manage_items_feedback"] = (
+                    "success" if ok else "error",
+                    msg,
+                )
                 st.rerun()
+
+# ── Tab 4: Delete Item ────────────────────────────────────────────────
+with tab_delete:
+    st.caption("Select an item and confirm before deleting. Items with active borrows or pending requests cannot be removed.")
+    all_items_for_del = get_all_items()
+    if not all_items_for_del:
+        st.info("No items available to delete.")
+    else:
+        del_labels = [
+            f"#{it['item_id']} — {it['item_name']} ({it['available_quantity']}/{it['total_quantity']} avail)"
+            for it in all_items_for_del
+        ]
+        del_map = dict(zip(del_labels, all_items_for_del))
+        selected_del_label = st.selectbox("Select Item to Delete", del_labels, key="delete_item_select")
+        del_item = del_map[selected_del_label]
+        del_id = del_item["item_id"]
+
+        st.markdown(
+            f"""
+            <div class="glass-card">
+                <div style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{del_item['item_name']}</div>
+                <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
+                    Category: {del_item['category']} &nbsp;|&nbsp;
+                    Total: {del_item['total_quantity']} &nbsp;|&nbsp;
+                    Available: {del_item['available_quantity']}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+
+        confirm = st.checkbox("Confirm permanent deletion of this borrowing item", key="confirm_delete")
+
+        if st.button("Delete Borrowing Item", type="primary", disabled=not confirm, use_container_width=True):
+            ok, msg = delete_item(user, int(del_id))
+            st.session_state["manage_items_feedback"] = (
+                "success" if ok else "error",
+                msg,
+            )
+            st.rerun()
 
 # ── Tab 5: Manage Categories ─────────────────────────────────────────
 with tab_categories:
@@ -164,53 +244,19 @@ with tab_categories:
         add_category_submitted = st.form_submit_button("Add Category", type="primary")
     if add_category_submitted:
         ok, message = add_category(user, new_category_name)
-        if ok:
-            st.success(message)
-            st.rerun()
-        else:
-            st.error(message)
+        st.session_state["manage_items_feedback"] = (
+            "success" if ok else "error",
+            message,
+        )
+        st.rerun()
 
     current_categories = get_categories()
     if current_categories:
         category_to_delete = st.selectbox("Category to delete", current_categories)
         if st.button("Delete Category", key="delete_category_button"):
             ok, message = delete_category(user, category_to_delete)
-            if ok:
-                st.success(message)
-                st.rerun()
-            else:
-                st.error(message)
-
-# ── Tab 4: Delete Item ────────────────────────────────────────────────
-with tab_delete:
-    st.caption("Select an item by ID and confirm before deleting. Items with active rentals cannot be removed.")
-    del_id = st.number_input("Item ID to delete", min_value=1, step=1, key="delete_item_id")
-    del_item = get_item_by_id(int(del_id))
-
-    if del_item is None:
-        st.caption("Enter a valid Item ID to select for deletion.")
-    else:
-        st.markdown(
-            f"""
-            <div class="glass-card">
-                <div style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{del_item['item_name']}</div>
-                <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
-                    Category: {del_item['category']} &nbsp;|&nbsp;
-                    Total: {del_item['total_quantity']} &nbsp;|&nbsp;
-                    Available: {del_item['available_quantity']} &nbsp;|&nbsp;
-                    Daily rate: {format_price(del_item.get('rental_price_per_day', 0))}
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-        confirm = st.checkbox("Confirm permanent deletion of this rental item", key="confirm_delete")
-
-        if st.button("Delete Rental Item", type="primary", disabled=not confirm, use_container_width=True):
-            ok, msg = delete_item(user, int(del_id))
-            if ok:
-                st.success(msg)
-            else:
-                st.error(msg)
+            st.session_state["manage_items_feedback"] = (
+                "success" if ok else "error",
+                message,
+            )
             st.rerun()

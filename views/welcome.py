@@ -16,7 +16,7 @@ st.markdown(
     """
     <div class="page-header">
         <h1>Welcome to School Resource Hub</h1>
-        <p>Browse school rental items, submit requests, and track every borrowing period.</p>
+        <p>Check school item availability online without visiting the Property Office, submit borrowing requests, and track return dates.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -25,20 +25,20 @@ st.markdown(
 col1, col2, col3 = st.columns(3)
 with col1:
     st.markdown(
-        '<div class="glass-card"><h3>Browse Items</h3>'
-        '<p>View available school resources and rental details.</p></div>',
+        '<div class="glass-card"><h3>Check Availability</h3>'
+        '<p>Instantly see which school items are available, limited, or out of stock from anywhere.</p></div>',
         unsafe_allow_html=True,
     )
 with col2:
     st.markdown(
-        '<div class="glass-card"><h3>Submit Requests</h3>'
-        '<p>Choose an item and send a rental request for approval.</p></div>',
+        '<div class="glass-card"><h3>Easy Borrowing</h3>'
+        '<p>Students and teachers can submit borrowing requests online without lining up at the Property Office.</p></div>',
         unsafe_allow_html=True,
     )
 with col3:
     st.markdown(
-        '<div class="glass-card"><h3>Track Rentals</h3>'
-        '<p>Follow request status, due dates, returns, and rental costs.</p></div>',
+        '<div class="glass-card"><h3>Organized Tracking</h3>'
+        '<p>Property office staff can monitor inventory, manage pickups, and track due dates in one place.</p></div>',
         unsafe_allow_html=True,
     )
 
