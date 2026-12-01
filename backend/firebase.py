@@ -41,6 +41,9 @@ def firebase_web_is_configured() -> bool:
 
 
 <<<<<<< HEAD
+<<<<<<< HEAD
+=======
+>>>>>>> d660f16 (Fix Firebase component loading)
 def firebase_browser_auth_enabled() -> bool:
     """Return whether the external browser auth component is explicitly enabled.
 
@@ -55,8 +58,11 @@ def firebase_browser_auth_enabled() -> bool:
     }
 
 
+<<<<<<< HEAD
 =======
 >>>>>>> 07983e5 (Update system features)
+=======
+>>>>>>> d660f16 (Fix Firebase component loading)
 def firebase_is_configured() -> bool:
     """Return whether the required Firebase service-account settings exist."""
     return all(
@@ -141,6 +147,7 @@ def sign_in_with_password(email: str, password: str) -> dict:
     return response.json()
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 =======
     def sign_in_with_password(email: str, password: str) -> dict:
         """Sign in through Firebase's documented Identity Toolkit REST endpoint."""
@@ -176,6 +183,8 @@ def sign_in_with_password(email: str, password: str) -> dict:
     return response.json()
 
 >>>>>>> 07983e5 (Update system features)
+=======
+>>>>>>> d660f16 (Fix Firebase component loading)
 
 def send_firebase_password_reset(email: str) -> tuple[bool, str]:
     """Send a Firebase password reset email."""
@@ -212,7 +221,11 @@ def send_firebase_password_reset(email: str) -> tuple[bool, str]:
 
     except requests.RequestException:
 <<<<<<< HEAD
+<<<<<<< HEAD
         return False, "Unable to connect to Firebase."
 =======
         return False, "Unable to connect to Firebase."
 >>>>>>> 07983e5 (Update system features)
+=======
+        return False, "Unable to connect to Firebase."
+>>>>>>> d660f16 (Fix Firebase component loading)

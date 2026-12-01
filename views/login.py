@@ -31,13 +31,20 @@ def firebase_login_options() -> None:
     """Render Google and phone authentication and create a local app session."""
     st.markdown('<div class="auth-divider">OR USE FIREBASE AUTHENTICATION</div>', unsafe_allow_html=True)
 <<<<<<< HEAD
+<<<<<<< HEAD
         if not firebase_browser_auth_enabled():
+=======
+    if not firebase_browser_auth_enabled():
+>>>>>>> d660f16 (Fix Firebase component loading)
         st.caption(
             "Google and phone sign-in are disabled for this deployment. "
             "Use the native account login above."
         )
         return
+<<<<<<< HEAD
 
+=======
+>>>>>>> d660f16 (Fix Firebase component loading)
     if not firebase_web_is_configured():
         st.info(
             "Google and phone sign-in are not enabled yet. Add the Firebase Web "
