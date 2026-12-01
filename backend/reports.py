@@ -109,17 +109,21 @@ def get_admin_dashboard_data(admin_user: dict) -> tuple[dict, list[dict], list[d
             FROM items i
             ORDER BY i.item_name
             """
-        ).fetchall()
+                ).fetchall()
         inventory = [dict(row) for row in rows]
+
         pending_requests = conn.execute(
-            "SELECT COUNT(*) FROM borrowing_requests WHERE request_status = 'Pending'"
-        ).fetchone()[0]
+            "SELECT COUNT(*) AS total FROM borrowing_requests WHERE request_status = 'Pending'"
+        ).fetchone()["total"]
+
         registered_students = conn.execute(
-            "SELECT COUNT(*) FROM users WHERE role = 'Student' AND account_status = 'Approved'"
-        ).fetchone()[0]
+            "SELECT COUNT(*) AS total FROM users WHERE role = 'Student' AND account_status = 'Approved'"
+        ).fetchone()["total"]
+
         active_rentals = conn.execute(
-            "SELECT COUNT(*) FROM borrowing_records WHERE borrowing_status IN ('Borrowed', 'Overdue')"
-        ).fetchone()[0]
+            "SELECT COUNT(*) AS total FROM borrowing_records WHERE borrowing_status IN ('Borrowed', 'Overdue')"
+        ).fetchone()["total"]
+
     finally:
         conn.close()
 
@@ -306,13 +310,13 @@ def export_report_to_pdf(admin_user: dict, df: pd.DataFrame) -> bytes:
     col_widths = [available_width / len(df.columns)] * len(df.columns)
     table = Table(data, colWidths=col_widths, repeatRows=1, hAlign="LEFT")
     table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#2f6848")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#355C8A")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
         ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
         ("FONTSIZE", (0, 0), (-1, -1), 7),
         ("LEADING", (0, 0), (-1, -1), 9),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#c8d7c3")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f5f7f2")]),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#E7E9ED")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8F8F5")]),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 4),
         ("RIGHTPADDING", (0, 0), (-1, -1), 4),

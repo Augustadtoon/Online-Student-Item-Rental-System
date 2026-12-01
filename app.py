@@ -60,90 +60,116 @@ if st.session_state.user is not None:
 # ── Minimalist CSS ────────────────────────────────────────────────────
 st.markdown("""
 <style>
-/* ── Font ── */
+/* ── Cozy minimalist design tokens ── */
+:root {
+    --royal-blue: #355C8A;
+    --soft-blue: #A9CBE8;
+    --warm-bg: #F8F8F5;
+    --surface: #FFFFFF;
+    --sage: #E9E1D5;
+    --charcoal: #303846;
+    --muted: #858B95;
+    --line: #E7E9ED;
+    --shadow: 0 8px 24px rgba(48, 54, 64, 0.06);
+}
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
 html, body, [class*="css"] {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-    letter-spacing: -0.01em;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    letter-spacing: -0.012em;
 }
 
 .stApp {
-    background-color: #f8fafc;
-    color: #1f2937;
+    background-color: var(--warm-bg);
+    color: var(--charcoal);
 }
+[data-testid="stAppViewContainer"] .main .block-container {
+    max-width: 1440px;
+    padding: 2rem 3rem 3.5rem;
+}
+h1, h2, h3, h4 {
+    color: var(--white) !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.035em !important;
+}
+h2 { font-size: 1.35rem !important; }
+h3 { font-size: 1.05rem !important; }
 
 /* ── Sidebar ── */
 [data-testid="stSidebar"] {
-    background-color: #ffffff;
-    border-right: 1px solid #e2e8f0;
+    background-color: var(--surface);
+    border-right: 1px solid var(--line);
+    box-shadow: 4px 0 18px rgba(48, 54, 64, 0.025);
 }
 [data-testid="stSidebar"] * {
-    color: #334155;
+    color: var(--charcoal);
 }
 [data-testid="stSidebarNavLink"] {
-    border-radius: 8px;
-    margin: 2px 6px;
+    border-radius: 10px;
+    margin: 3px 6px;
     font-weight: 500;
     font-size: 0.88rem;
-    padding: 6px 12px;
+    padding: 8px 12px;
     transition: background 0.15s ease;
 }
 [data-testid="stSidebarNavLink"]:hover {
-    background-color: #f1f5f9 !important;
-    color: #0f172a !important;
+    background-color: var(--soft-blue) !important;
+    color: var(--royal-blue) !important;
 }
 [data-testid="stSidebarNavLink"][aria-selected="true"] {
-    background-color: #e2e8f0 !important;
-    border-left: 3px solid #334155;
-    color: #0f172a !important;
+    background-color: var(--soft-blue) !important;
+    border-left: 3px solid var(--royal-blue);
+    color: var(--royal-blue) !important;
 }
 
 /* ── Metric cards ── */
 [data-testid="stMetric"] {
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 16px 20px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow);
 }
 [data-testid="stMetricLabel"] > div {
-    color: #64748b !important;
+    color: var(--muted) !important;
     font-size: 0.72rem !important;
     font-weight: 600 !important;
     text-transform: uppercase;
     letter-spacing: 0.08em;
 }
 [data-testid="stMetricValue"] > div {
-    color: #0f172a !important;
+    color: var(--royal-blue) !important;
     font-weight: 600 !important;
     font-size: 1.8rem !important;
 }
 
 /* ── Buttons ── */
 .stButton > button {
-    border-radius: 8px;
+    border-radius: 10px;
     font-weight: 500;
     font-size: 0.85rem;
     padding: 8px 16px;
     transition: all 0.15s ease;
-    border: 1px solid #cbd5e1;
+    border: 1px solid #C9D3DC;
 }
 .stButton > button[kind="primary"] {
-    background-color: #334155 !important;
+    background-color: var(--royal-blue) !important;
     color: #ffffff !important;
-    border: 1px solid #334155 !important;
+    border: 1px solid var(--royal-blue) !important;
 }
 .stButton > button[kind="primary"]:hover {
-    background-color: #1e293b !important;
-    border-color: #1e293b !important;
+    background-color: #29496E !important;
+    border-color: #29496E !important;
 }
 .stButton > button[kind="secondary"] {
-    background-color: #ffffff !important;
-    color: #334155 !important;
-    border: 1px solid #cbd5e1 !important;
+    background-color: var(--soft-blue) !important;
+    color: var(--royal-blue) !important;
+    border: 1px solid #8CB8D8 !important;
 }
 .stButton > button[kind="secondary"]:hover {
-    background-color: #f1f5f9 !important;
-    color: #0f172a !important;
+    background-color: #BDD9EC !important;
+    color: var(--royal-blue) !important;
 }
 
 /* ── Inputs ── */
@@ -152,32 +178,33 @@ html, body, [class*="css"] {
 .stDateInput > div > div > input,
 .stTextArea > div > div > textarea,
 .stSelectbox > div > div {
-    background-color: #ffffff !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 8px !important;
-    color: #1f2937 !important;
+    background-color: var(--surface) !important;
+    border: 1px solid #D5DAD7 !important;
+    border-radius: 10px !important;
+    color: var(--charcoal) !important;
     font-size: 0.88rem !important;
 }
 .stTextInput > div > div > input:focus,
 .stTextArea > div > div > textarea:focus {
-    border-color: #64748b !important;
-    box-shadow: 0 0 0 2px rgba(100, 116, 139, 0.16) !important;
+    border-color: var(--royal-blue) !important;
+    box-shadow: 0 0 0 3px rgba(53, 92, 138, 0.14) !important;
 }
 label, .stSelectbox label, .stTextInput label {
-    color: #475569 !important;
+    color: var(--charcoal) !important;
     font-weight: 500 !important;
     font-size: 0.8rem !important;
 }
 
 /* ── Dataframe / Tables ── */
 [data-testid="stDataFrame"] {
-    border-radius: 10px;
-    border: 1px solid #e2e8f0;
-    background-color: #ffffff;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background-color: var(--surface);
+    box-shadow: var(--shadow);
 }
 [data-testid="stDataFrame"] th {
-    background-color: #f1f5f9 !important;
-    color: #334155 !important;
+    background-color: var(--soft-blue) !important;
+    color: var(--royal-blue) !important;
     font-weight: 600;
     font-size: 0.8rem;
     text-transform: uppercase;
@@ -187,48 +214,48 @@ label, .stSelectbox label, .stTextInput label {
 /* ── Tabs ── */
 .stTabs [data-baseweb="tab-list"] {
     background-color: transparent;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--line);
     gap: 16px;
     padding: 0;
 }
 .stTabs [data-baseweb="tab"] {
     border-radius: 0;
     border-bottom: 2px solid transparent;
-    color: #64748b;
+    color: var(--muted);
     font-weight: 500;
     font-size: 0.85rem;
     padding: 8px 4px;
     background: transparent !important;
 }
 .stTabs [aria-selected="true"] {
-    color: #0f172a !important;
-    border-bottom: 2px solid #334155 !important;
+    color: var(--royal-blue) !important;
+    border-bottom: 2px solid var(--royal-blue) !important;
     background: transparent !important;
 }
 
 /* ── Details / Expanders ── */
 details {
-    background-color: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 10px !important;
+    background-color: var(--surface) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 14px !important;
     padding: 6px 12px;
 }
 summary {
     font-weight: 500;
-    color: #334155;
+    color: var(--charcoal);
     font-size: 0.88rem;
     cursor: pointer;
 }
 
 /* ── Alerts ── */
 .stAlert {
-    border-radius: 6px !important;
+    border-radius: 12px !important;
     border-width: 1px !important;
 }
 
 /* ── Divider ── */
 hr {
-    border-color: #e2e8f0 !important;
+    border-color: var(--line) !important;
     margin: 1.5rem 0 !important;
 }
 
@@ -236,36 +263,36 @@ hr {
 .page-header {
     margin-bottom: 1.5rem;
     padding-bottom: 0.75rem;
-    border-bottom: 1px solid #e2e8f0;
+    border-bottom: 1px solid var(--line);
 }
 .page-header h1 {
     font-size: 1.45rem;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--royal-blue);
     margin: 0;
     letter-spacing: -0.02em;
 }
 .page-header p {
-    color: #64748b;
+    color: var(--muted);
     font-size: 0.85rem;
     margin: 4px 0 0 0;
 }
 
 .glass-card {
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
     padding: 18px 20px;
     margin-bottom: 12px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    box-shadow: var(--shadow);
 }
 
 .clean-card {
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
     padding: 14px 16px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    box-shadow: var(--shadow);
 }
 
 .badge {
@@ -277,26 +304,26 @@ hr {
     letter-spacing: 0.04em;
     text-transform: uppercase;
 }
-.badge-success { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
-.badge-warning { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
-.badge-danger  { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
-.badge-info    { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
-.badge-neutral { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+.badge-success { background: #EAF1E7; color: #456242; border: 1px solid #C5D5BE; }
+.badge-warning { background: #FFF4D8; color: #87651D; border: 1px solid #EAD59A; }
+.badge-danger  { background: #FCEBE8; color: #9A4C43; border: 1px solid #EBC5BF; }
+.badge-info    { background: var(--soft-blue); color: var(--royal-blue); border: 1px solid #C7D9E8; }
+.badge-neutral { background: #F0F1EF; color: #626A64; border: 1px solid #D7DBD6; }
 
 .user-card {
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
     padding: 12px 14px;
 }
 .user-card-name {
     font-weight: 600;
     font-size: 0.9rem;
-    color: #0f172a;
+    color: var(--royal-blue);
 }
 .user-card-role {
     font-size: 0.72rem;
-    color: #64748b;
+    color: var(--muted);
     font-weight: 500;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -304,25 +331,25 @@ hr {
 }
 
 .item-card {
-    background-color: #ffffff;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
+    background-color: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
     padding: 14px 16px;
     margin-bottom: 10px;
 }
 .item-card:hover {
-    border-color: #94a3b8;
+    border-color: var(--soft-blue);
 }
 
 .stat-number {
     font-size: 1.8rem;
     font-weight: 600;
-    color: #334155;
+    color: var(--royal-blue);
     line-height: 1.2;
 }
 .stat-label {
     font-size: 0.72rem;
-    color: #64748b;
+    color: var(--muted);
     text-transform: uppercase;
     letter-spacing: 0.06em;
     font-weight: 600;
@@ -418,6 +445,28 @@ hr {
         width: 100%;
     }
 }
+/* Authentication card layout */
+.auth-card { max-width:520px; margin:1.5rem auto; padding:2rem; border:1px solid var(--line); border-radius:16px; background:var(--surface); box-shadow:0 16px 40px rgba(48,56,70,.08); }
+.login-card-title { margin:8px 0 4px; color:var(--charcoal); font-size:1.7rem; font-weight:800; letter-spacing:-.04em; }
+.login-card-subtitle { margin-bottom:20px; color:var(--muted); font-size:.88rem; }
+.auth-divider { margin:18px 0 8px; color:var(--muted); font-size:.72rem; text-align:center; }
+.auth-switch-text { margin:18px 0 8px; color:var(--muted); font-size:.8rem; text-align:center; }
+.auth-card .stButton > button, .auth-card .stFormSubmitButton > button { min-height:44px; border-radius:10px; font-weight:700; }
+/* Authentication screen */
+.auth-visual { min-height:560px; display:flex; flex-direction:column; justify-content:space-between; padding:34px; border-radius:20px; color:#fff; background:var(--royal-blue); box-shadow:0 18px 42px rgba(53,92,138,.18); }
+.auth-visual-brand { font-size:1rem; font-weight:800; letter-spacing:-.03em; }
+.auth-visual-kicker { margin-bottom:14px; color:var(--soft-blue); font-size:.68rem; font-weight:800; letter-spacing:.13em; }
+.auth-visual h1 { margin:0 0 15px; color:#fff; font-size:clamp(2rem,4vw,3.1rem); line-height:1.08; letter-spacing:-.06em; }
+.auth-visual p { color:#E7F1F8; font-size:.92rem; }
+.auth-visual-points { margin-top:25px; color:#F3F7FA; font-size:.82rem; font-weight:600; line-height:2; }
+.auth-visual small { color:#DCEAF4; font-size:.72rem; }
+.auth-form-heading { margin-bottom:20px; }
+.auth-logo { margin-bottom:26px; color:var(--royal-blue); font-weight:800; letter-spacing:-.03em; }
+.auth-form-heading h2 { margin:0 0 6px; color:var(--charcoal); font-size:2rem; letter-spacing:-.05em; }
+.auth-form-heading p { margin:0; color:var(--muted); font-size:.88rem; }
+.auth-divider { margin:18px 0 8px; color:var(--muted); font-size:.72rem; text-align:center; }
+.auth-switch-text { margin:18px 0 8px; color:var(--muted); font-size:.8rem; text-align:center; }
+@media (max-width: 850px) { .auth-visual { min-height:250px; padding:24px; margin-bottom:8px; } .auth-visual h1 { font-size:2rem; } }
 </style>
 """, unsafe_allow_html=True)
 
@@ -449,7 +498,6 @@ elif user["role"] == "Admin":
             st.Page("views/borrowing_requests.py", title="Borrowing Requests", icon=":material/request_page:"),
             st.Page("views/walk_in.py",            title="Walk-in Borrowings", icon=":material/storefront:"),
             st.Page("views/active_borrows.py",     title="Active Borrows", icon=":material/swap_horiz:"),
-            st.Page("views/manage_users.py",       title="Manage Users", icon=":material/group:"),
             st.Page("views/reports.py",            title="Reports & Export", icon=":material/assessment:"),
         ],
         "Account": [
@@ -524,25 +572,25 @@ if user is not None:
         st.markdown("""
         <div style="display:flex;align-items:center;gap:10px;padding:4px 2px 14px;">
             <svg width="38" height="38" viewBox="0 0 40 40" role="img" aria-label="School Resource Hub logo">
-                <rect width="40" height="40" rx="11" fill="#334155"/>
+                <rect width="40" height="40" rx="11" fill="#355C8A"/>
                 <path d="M9 12.5c4.2-.8 7.8-.1 11 2.2v14c-3.2-2.3-6.8-3-11-2.2zm22 0c-4.2-.8-7.8-.1-11 2.2v14c3.2-2.3 6.8-3 11-2.2z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
                 <path d="M20 15v14" stroke="#fff" stroke-width="2"/>
             </svg>
-            <div style="font-weight:700;font-size:0.9rem;line-height:1.2;color:#0f172a;">
+            <div style="font-weight:700;font-size:0.9rem;line-height:1.2;color:#355C8A;">
                 School Resource Hub
                 <div style="font-size:0.65rem;letter-spacing:0.08em;font-weight:600;margin-top:3px;">ITEM BORROWING SYSTEM</div>
             </div>
         </div>
         """, unsafe_allow_html=True)
         st.markdown("""
-        <div style="padding:12px;margin-bottom:12px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;">
-            <div style="font-size:0.76rem;font-weight:700;color:#0f172a;margin-bottom:3px;">Support &amp; Inquiries</div>
-            <div style="font-size:0.68rem;color:#64748b;margin-bottom:8px;">For assistance, please contact us:</div>
+        <div style="padding:12px;margin-bottom:12px;border:1px solid #E7E9ED;border-radius:12px;background:#fff;">
+            <div style="font-size:0.76rem;font-weight:700;color:#303846;margin-bottom:3px;">Support &amp; Inquiries</div>
+            <div style="font-size:0.68rem;color:#858B95;margin-bottom:8px;">For assistance, please contact us:</div>
             <div style="font-size:0.72rem;line-height:1.6;color:#475569;">
                 <div><span style="font-weight:600;">Telephone</span><br>
-                    <a href="tel:+639171234567" style="color:#334155;text-decoration:none;">+63 917 123 4567</a></div>
+                    <a href="tel:+639171234567" style="color:#355C8A;text-decoration:none;">+63 917 123 4567</a></div>
                 <div style="margin-top:5px;"><span style="font-weight:600;">Email</span><br>
-                    <a href="mailto:schoolsupport@gmail.com" style="color:#334155;text-decoration:none;">schoolsupport@gmail.com</a></div>
+                    <a href="mailto:schoolsupport@gmail.com" style="color:#355C8A;text-decoration:none;">schoolsupport@gmail.com</a></div>
             </div>
         </div>
         """, unsafe_allow_html=True)

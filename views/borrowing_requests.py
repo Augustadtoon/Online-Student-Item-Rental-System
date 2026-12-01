@@ -1,7 +1,7 @@
 """Admin-only page for reviewing and processing rental requests."""
 
 import streamlit as st
-from views.utils import check_auth, page_header
+from views.utils import check_auth, page_header, render_request_details
 from backend.borrowing import (
     approve_request,
     get_approved_pickups,
@@ -141,7 +141,9 @@ else:
         with st.container(border=True):
             st.subheader(request["item_name"])
             st.caption(
-                f"Request #{request_id} · {request['full_name']} ({request['role']})"
+                f"Request #{request_id}"
+                + (f" · Batch {request['request_group_id']}" if request.get("request_group_id") else "")
+                + f" · {request['full_name']} ({request['role']})"
                 + (" · Staff-assisted" if request["request_source"] == "Staff-assisted" else "")
             )
 
@@ -156,10 +158,8 @@ else:
             )
 
             st.write(f"**Purpose:** {request['purpose']}")
-            if request.get("additional_needs"):
-                st.write(f"**Additional needs:** {request['additional_needs']}")
-            if request.get("borrower_question"):
-                st.info(f"**Borrower question:** {request['borrower_question']}")
+            if request.get("event_title"):
+                render_request_details(request)
 
             # Admin remarks input
             admin_remarks = st.text_input(

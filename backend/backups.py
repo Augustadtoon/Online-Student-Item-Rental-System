@@ -11,6 +11,9 @@ import backend.database as database
 
 def create_weekly_backup(current_date: date | None = None) -> Path | None:
     """Create one consistent SQLite backup per ISO week when the database exists."""
+    if database.using_mysql():
+        # MySQL backups should be handled by mysqldump or the hosting provider.
+        return None
     if not database.database_exists():
         return None
 

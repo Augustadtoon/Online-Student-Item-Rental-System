@@ -4,3 +4,6 @@ bcrypt
 reportlab>=4.2
 openpyxl>=3.1
 pillow
+firebase-admin>=6.9
+requests>=2.32
+mysql-connector-python>=9.0

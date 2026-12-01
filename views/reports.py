@@ -29,15 +29,19 @@ def reports_page():
             "Item Analytics",
             "Damaged & Missing",
             "Borrower History",
-            "CSV Export",
+            "Export",
         ]
     )
 
     df = generate_borrowing_report(user)
-    period = st.selectbox(
-        "Report period",
-        ["All time", "Today", "Last 7 days", "This month", "Custom range"],
-    )
+    with st.container(border=True):
+        st.markdown("#### Report filters")
+        st.caption("Choose a reporting period to update the history, analytics, and downloads below.")
+        period = st.selectbox(
+            "Report period",
+            ["All time", "Today", "Last 7 days", "This month", "Custom range"],
+            key="reports_period",
+        )
     today = date.today()
     start_date = None
     end_date = today
@@ -51,6 +55,7 @@ def reports_page():
         date_range = st.date_input(
             "Date range",
             value=(today - timedelta(days=30), today),
+            key="reports_custom_date_range",
         )
         if isinstance(date_range, (tuple, list)) and len(date_range) == 2:
             start_date, end_date = date_range
@@ -59,15 +64,33 @@ def reports_page():
         else:
             start_date = end_date = date_range
 
-    if not df.empty and period != "All time":
+    invalid_range = period == "Custom range" and start_date > end_date
+    if invalid_range:
+        st.error("The start date must be on or before the end date.")
+
+    if not df.empty and period != "All time" and not invalid_range:
         borrowed_dates = pd.to_datetime(df["Date Borrowed"], errors="coerce").dt.date
         df = df.loc[
             (borrowed_dates <= end_date)
             & (borrowed_dates >= (start_date or date.min))
         ].copy()
-    if period == "Custom range" and start_date > end_date:
-        st.error("The start date must be on or before the end date.")
+    if invalid_range:
         df = df.iloc[0:0]
+
+    st.markdown("### Overview")
+    overview_cols = st.columns(4)
+    total_units = int(df["Qty"].sum()) if not df.empty else 0
+    returned_units = int(df.loc[df["Status"] == "Returned", "Qty"].sum()) if not df.empty else 0
+    condition_issues = int(df["Condition"].isin(["Damaged", "Missing"]).sum()) if not df.empty else 0
+    overview_values = (
+        ("Transactions", len(df)),
+        ("Units borrowed", total_units),
+        ("Units returned", returned_units),
+        ("Condition issues", condition_issues),
+    )
+    for column, (label, value) in zip(overview_cols, overview_values):
+        column.metric(label, value)
+    st.caption("Overview values reflect the selected reporting period.")
 
     # ── Tab 1: Rental History ─────────────────────────────────────────
     with tab_report:
@@ -114,6 +137,10 @@ def reports_page():
                     "Transactions": "Transactions",
                 })
             )
+            st.bar_chart(
+                item_totals.head(10).set_index("Item")[["Units Rented"]],
+                horizontal=True,
+            )
             st.dataframe(item_totals, use_container_width=True, hide_index=True)
 
             st.subheader("Borrowing Trend")
@@ -134,7 +161,7 @@ def reports_page():
             if monthly_trend.empty:
                 st.info("No valid borrowing dates are available for trend analysis.")
             else:
-                st.line_chart(monthly_trend.set_index("Month")[["Transactions"]])
+                st.line_chart(monthly_trend.set_index("Month")[["Transactions", "Units Rented"]])
                 st.dataframe(monthly_trend, use_container_width=True, hide_index=True)
 
     # ── Tab 3: Damaged and Missing Items ──────────────────────────────
@@ -176,7 +203,7 @@ def reports_page():
             )
             st.dataframe(borrower_summary, use_container_width=True, hide_index=True)
 
-    # ── Tab 5: CSV Export ─────────────────────────────────────────────
+    # ── Tab 5: Export ─────────────────────────────────────────────────
     with tab_export:
         st.caption("Download the filtered rental ledger as CSV, Excel, or PDF.")
         if df.empty:

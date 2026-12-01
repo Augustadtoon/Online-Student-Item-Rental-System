@@ -6,8 +6,12 @@ from backend.profile import get_user_profile, update_user_profile
 from views.utils import check_auth, page_header
 
 
-user = check_auth(["Student", "Teacher", "Staff", "Admin"])
+user = check_auth(["Student", "Teacher","Admin"])
 page_header("My Profile", "Update the contact and school information on your account.")
+st.info(
+    "**Contact Purpose:** Your **Phone Number** allows school staff to coordinate pickups and overdue returns quickly, "
+    "while your **Gmail / Email Account** is used for **Forgot Password** verification and borrowing status notifications."
+)
 profile = get_user_profile(user)
 
 if profile is None:
@@ -25,12 +29,14 @@ else:
             value=profile.get("contact_number") or "",
             placeholder="09XX XXX XXXX",
             max_chars=14,
+            help="Used by school staff for pickup coordination and overdue follow-ups.",
         )
         email = st.text_input(
-            "Email Address",
+            "Gmail / Email Account",
             value=profile.get("email") or "",
-            placeholder="example@gmail.com",
+            placeholder="yourname@gmail.com",
             max_chars=254,
+            help="Used for Forgot Password recovery codes, request decisions, and return reminders.",
         )
         submitted = st.form_submit_button("Save Profile", type="primary")
 

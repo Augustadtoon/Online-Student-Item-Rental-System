@@ -11,6 +11,7 @@ Handles the full borrowing lifecycle:
 """
 
 from datetime import date
+import uuid
 from backend.database import get_connection
 from backend.auth import require_role
 from backend.activity import log_activity, add_notification, add_admin_notification
@@ -48,6 +49,8 @@ def _create_borrowing_request(
     created_by: dict | None = None,
     request_source: str = "Online",
     rental_start_date: str | None = None,
+    item_remarks: str = "",
+    request_group_id: str = "",
 ) -> tuple[bool, str]:
     """
     Submit a new borrowing request.
@@ -121,13 +124,14 @@ def _create_borrowing_request(
             """
             INSERT INTO borrowing_requests
                 (user_id, item_id, quantity, purpose, rental_start_date, expected_return_date,
-                 additional_needs, borrower_question, rental_price_per_day,
-                 stock_deducted, request_source, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
+                 item_remarks, request_group_id, additional_needs, borrower_question,
+                 rental_price_per_day, stock_deducted, request_source, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
             """,
             (
                 user["user_id"], item_id, quantity, purpose.strip(),
                 parsed_start.isoformat(), parsed_return.isoformat(),
+                item_remarks.strip(), request_group_id.strip(),
                 additional_needs.strip(), borrower_question.strip(),
                 item["rental_price_per_day"], request_source,
                 created_by["user_id"] if created_by else None,
@@ -177,6 +181,8 @@ def create_borrowing_request(
     additional_needs: str = "",
     borrower_question: str = "",
     rental_start_date: str | None = None,
+    item_remarks: str = "",
+    request_group_id: str = "",
 ) -> tuple[bool, str]:
     """Submit an online request on behalf of the logged-in borrower."""
     return _create_borrowing_request(
@@ -188,6 +194,198 @@ def create_borrowing_request(
         additional_needs,
         borrower_question,
         rental_start_date=rental_start_date,
+        item_remarks=item_remarks,
+        request_group_id=request_group_id,
+    )
+
+
+def create_multi_item_borrowing_request(
+    user: dict,
+    requested_items: list[dict],
+    return_date: str,
+    rental_start_date: str | None = None,
+    additional_needs: str = "",
+    borrower_question: str = "",
+    event_title: str = "",
+    event_date: str = "",
+    event_time_from: str = "",
+    event_time_to: str = "",
+    event_venue: str = "",
+    expected_attendees: int = 0,
+    event_purpose: str = "",
+) -> tuple[bool, str]:
+    """
+    Submit one borrowing request containing multiple items atomically.
+    Each requested item is saved as an individual row in borrowing_requests,
+    linked by a shared request_group_id, and reserves its stock in inventory.
+    """
+    ok, msg = require_role(user, ["Teacher", "Student"])
+    if not ok:
+        return False, msg
+
+    if not requested_items:
+        return False, "Add at least one item to your borrowing request."
+
+    event_title = str(event_title).strip()
+    event_venue = str(event_venue).strip()
+    event_purpose = str(event_purpose).strip()
+    if not event_title or not event_venue or not event_purpose:
+        return False, "Enter the event title, venue, and purpose of borrowing."
+    try:
+        parsed_event_date = date.fromisoformat(event_date)
+        expected_attendees = int(expected_attendees)
+    except (TypeError, ValueError):
+        return False, "Enter a valid event date and attendee count."
+    if parsed_event_date < date.today():
+        return False, "Event date cannot be in the past."
+    if expected_attendees < 1:
+        return False, "Expected number of attendees must be at least 1."
+    try:
+        from datetime import time
+        start_time = time.fromisoformat(event_time_from)
+        end_time = time.fromisoformat(event_time_to)
+    except (TypeError, ValueError):
+        return False, "Enter a valid event start and end time."
+    if end_time <= start_time:
+        return False, "Event end time must be later than its start time."
+
+    try:
+        parsed_start = date.fromisoformat(rental_start_date or date.today().isoformat())
+        parsed_return = date.fromisoformat(return_date)
+    except ValueError:
+        return False, "Invalid date format. Use YYYY-MM-DD."
+
+    if parsed_start < date.today():
+        return False, "Borrowing start date cannot be in the past."
+    if parsed_return < parsed_start:
+        return False, "Expected return date must be on or after the borrowing start date."
+
+    # Validate each requested item line before touching the database.
+    normalized_lines: list[dict] = []
+    qty_by_item: dict[int, int] = {}
+    for idx, entry in enumerate(requested_items, start=1):
+        try:
+            item_id = int(entry["item_id"])
+            qty = int(entry["quantity"])
+        except (KeyError, TypeError, ValueError):
+            return False, f"Invalid item or quantity on row {idx}."
+        if qty <= 0:
+            return False, f"Quantity must be greater than zero on row {idx}."
+        purpose = str(entry.get("purpose") or "").strip()
+        if not purpose:
+            return False, f"Provide a purpose for item row {idx}."
+        remarks = str(entry.get("remarks") or "").strip()
+        qty_by_item[item_id] = qty_by_item.get(item_id, 0) + qty
+        normalized_lines.append({
+            "item_id": item_id,
+            "quantity": qty,
+            "purpose": purpose,
+            "remarks": remarks,
+        })
+
+    group_id = f"REQ-{date.today():%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
+    item_summaries: list[str] = []
+
+    conn = get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        item_cache: dict[int, dict] = {}
+        for item_id, combined_qty in qty_by_item.items():
+            row = conn.execute(
+                "SELECT item_id, item_name, available_quantity, rental_price_per_day "
+                "FROM items WHERE item_id = ?",
+                (item_id,),
+            ).fetchone()
+            if row is None:
+                conn.rollback()
+                return False, f"Item #{item_id} was not found in inventory."
+            if row["available_quantity"] < combined_qty:
+                conn.rollback()
+                return (
+                    False,
+                    f"Not enough stock for '{row['item_name']}'. "
+                    f"Only {row['available_quantity']} unit(s) available.",
+                )
+            item_cache[item_id] = dict(row)
+
+        for line in normalized_lines:
+            item_info = item_cache[line["item_id"]]
+            stock_update = conn.execute(
+                """
+                UPDATE items
+                SET available_quantity = available_quantity - ?
+                WHERE item_id = ? AND available_quantity >= ?
+                """,
+                (line["quantity"], line["item_id"], line["quantity"]),
+            )
+            if stock_update.rowcount != 1:
+                conn.rollback()
+                return (
+                    False,
+                    f"'{item_info['item_name']}' is no longer available in the requested quantity.",
+                )
+
+            conn.execute(
+                """
+                INSERT INTO borrowing_requests
+                    (user_id, item_id, quantity, purpose, rental_start_date, expected_return_date,
+                     item_remarks, request_group_id, additional_needs, borrower_question,
+                     rental_price_per_day, stock_deducted, request_source, created_by,
+                     event_title, event_date, event_time_from, event_time_to, event_venue,
+                     expected_attendees, event_purpose)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Online', NULL, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    user["user_id"],
+                    line["item_id"],
+                    line["quantity"],
+                    line["purpose"],
+                    parsed_start.isoformat(),
+                    parsed_return.isoformat(),
+                    line["remarks"],
+                    group_id,
+                    additional_needs.strip(),
+                    borrower_question.strip(),
+                    item_info["rental_price_per_day"],
+                    event_title,
+                    parsed_event_date.isoformat(),
+                    start_time.strftime("%H:%M"),
+                    end_time.strftime("%H:%M"),
+                    event_venue,
+                    expected_attendees,
+                    event_purpose,
+                ),
+            )
+            item_summaries.append(f"{line['quantity']}x {item_info['item_name']}")
+
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    total_units = sum(line["quantity"] for line in normalized_lines)
+    summary_text = ", ".join(item_summaries)
+    log_activity(
+        user.get("full_name", "User"),
+        "Submitted Multi-Item Borrowing Request",
+        f"Batch {group_id}: {summary_text} (Total Qty: {total_units})",
+    )
+    add_notification(
+        user["user_id"],
+        "Borrowing Request Submitted",
+        f"Request {group_id} submitted for: {summary_text} (Total: {total_units} unit(s)). "
+        "Items are reserved while awaiting approval.",
+    )
+    add_admin_notification(
+        "New Borrowing Request",
+        f"{user.get('full_name', 'A user')} ({user.get('role', 'Borrower')}) "
+        f"submitted {group_id}: {summary_text}. Review in Borrowing Requests.",
+    )
+    return (
+        True,
+        f"Request {group_id} submitted ({len(normalized_lines)} item(s), {total_units} total unit(s)).",
     )
 
 
@@ -282,8 +480,17 @@ def get_pending_requests(admin_user: dict) -> list[dict]:
             br.request_status,
             br.request_source,
             br.admin_remarks,
+            br.item_remarks,
+            br.request_group_id,
             br.additional_needs,
             br.borrower_question,
+            br.event_title,
+            br.event_date,
+            br.event_time_from,
+            br.event_time_to,
+            br.event_venue,
+            br.expected_attendees,
+            br.event_purpose,
             u.user_id,
             u.full_name,
             u.username,
@@ -351,8 +558,17 @@ def get_user_requests(user: dict) -> list[dict]:
             br.expected_return_date,
             br.request_status,
             br.admin_remarks,
+            br.item_remarks,
+            br.request_group_id,
             br.additional_needs,
             br.borrower_question,
+            br.event_title,
+            br.event_date,
+            br.event_time_from,
+            br.event_time_to,
+            br.event_venue,
+            br.expected_attendees,
+            br.event_purpose,
             i.item_id,
             i.item_name,
             i.category,
@@ -757,13 +973,62 @@ def get_user_borrowing_records(user: dict) -> list[dict]:
             i.category
         FROM borrowing_records rec
         JOIN items i ON rec.item_id = i.item_id
-        WHERE rec.user_id = ?
+        WHERE rec.user_id = ? AND rec.hidden_from_history = 0
         ORDER BY rec.date_borrowed DESC
         """,
         (user["user_id"],),
     ).fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+
+def hide_user_borrowing_record(user: dict, transaction_id: int) -> tuple[bool, str]:
+    """Hide one completed borrowing record from the user's personal history."""
+    ok, msg = require_role(user, ["Teacher", "Student"])
+    if not ok:
+        return False, msg
+    conn = get_connection()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE borrowing_records
+            SET hidden_from_history = 1
+            WHERE transaction_id = ?
+              AND user_id = ?
+              AND borrowing_status = 'Returned'
+              AND hidden_from_history = 0
+            """,
+            (transaction_id, user["user_id"]),
+        )
+        conn.commit()
+        if cursor.rowcount != 1:
+            return False, "Only your completed returned records can be removed."
+        return True, "The completed record was removed from your history."
+    finally:
+        conn.close()
+
+
+def clear_user_completed_history(user: dict) -> tuple[bool, str]:
+    """Hide all completed returned records from the user's personal history."""
+    ok, msg = require_role(user, ["Teacher", "Student"])
+    if not ok:
+        return False, msg
+    conn = get_connection()
+    try:
+        cursor = conn.execute(
+            """
+            UPDATE borrowing_records
+            SET hidden_from_history = 1
+            WHERE user_id = ?
+              AND borrowing_status = 'Returned'
+              AND hidden_from_history = 0
+            """,
+            (user["user_id"],),
+        )
+        conn.commit()
+        return True, f"Removed {cursor.rowcount} completed record(s) from your history."
+    finally:
+        conn.close()
 
 
 # ======================================================================

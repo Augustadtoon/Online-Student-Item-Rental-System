@@ -19,22 +19,23 @@ _left, center, _right = st.columns([1, 2, 1])
 
 with center:
     st.markdown('<div class="glass-card">', unsafe_allow_html=True)
-    st.subheader("Notification Contacts")
+    st.subheader("Notification & Recovery Contacts")
     st.caption(
-        "Add an email address and international phone number to receive alerts. "
-        "In-app notifications remain available if email or SMS delivery is not configured."
+        "Your Gmail/email receives password reset codes, borrowing request decisions, and return reminders. "
+        "Your phone number lets school staff contact you urgently about pickups or overdue returns."
     )
     with st.form("notification_contacts_form"):
         notification_email = st.text_input(
-            "Email Address",
+            "Gmail / Email Account",
             value=user.get("email", ""),
             max_chars=254,
+            help="Used for Forgot Password verification and email notifications.",
         )
         notification_phone = st.text_input(
             "Phone Number",
             value=user.get("contact_number", ""),
             max_chars=30,
-            help="Use international format, for example +15551234567.",
+            help="Used for urgent school staff contact and SMS alerts (international format, e.g. +639171234567).",
         )
         contacts_submitted = st.form_submit_button(
             "Save Notification Contacts", type="primary", use_container_width=True

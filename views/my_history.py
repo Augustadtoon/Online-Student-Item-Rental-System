@@ -9,7 +9,12 @@ import streamlit as st
 import pandas as pd
 from datetime import date
 from views.utils import check_auth, page_header, status_badge
-from backend.borrowing import get_user_borrowing_records
+from backend.borrowing import (
+    clear_user_completed_history,
+    get_user_borrowing_records,
+    hide_user_borrowing_record,
+)
+from backend.feedback import get_borrowing_feedback, submit_borrowing_feedback
 
 
 def render():
@@ -20,6 +25,20 @@ def render():
     )
 
     records = get_user_borrowing_records(user)
+
+    if "borrowing_feedback_message" in st.session_state:
+        feedback_type, feedback_message = st.session_state.pop("borrowing_feedback_message")
+        if feedback_type == "success":
+            st.success(feedback_message)
+        else:
+            st.error(feedback_message)
+
+    if "history_cleanup_message" in st.session_state:
+        feedback_type, feedback_message = st.session_state.pop("history_cleanup_message")
+        if feedback_type == "success":
+            st.success(feedback_message)
+        else:
+            st.error(feedback_message)
 
     # ── Return date reminders ─────────────────────────────────────────
     due_soon = []
@@ -71,6 +90,24 @@ def render():
         st.metric("Returned", returned)
     with c4:
         st.metric("Overdue", overdue)
+
+    with st.expander("History cleanup", expanded=False):
+        st.caption(
+            "You can remove completed returned records from your personal view. "
+            "Active and overdue records are kept for inventory and audit purposes."
+        )
+        confirm_clear = st.checkbox(
+            "I understand that completed history will be removed from my view.",
+            key="confirm_clear_completed_history",
+        )
+        if st.button(
+            "Clear completed history",
+            key="clear_completed_history",
+            disabled=not confirm_clear,
+        ):
+            ok, message = clear_user_completed_history(user)
+            st.session_state["history_cleanup_message"] = ("success" if ok else "error", message)
+            st.rerun()
 
     st.divider()
 
@@ -138,20 +175,20 @@ def render():
                 f"""
                 <div class="glass-card">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{rec["item_name"]}</span>
+                        <span style="font-weight: 600; font-size: 0.95rem; color: var(--royal-blue);">{rec["item_name"]}</span>
                         {status_badge(rec["borrowing_status"])}
                     </div>
-                    <div style="font-size: 0.8rem; color: #66766b; margin-top: 6px;">
+                    <div style="font-size: 0.8rem; color: var(--muted); margin-top: 6px;">
                         Transaction ID: {rec["transaction_id"]} &nbsp;|&nbsp;
                         Category: {rec["category"]} &nbsp;|&nbsp;
                         Quantity: {rec["quantity"]}
                     </div>
-                    <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
+                    <div style="font-size: 0.8rem; color: var(--muted); margin-top: 4px;">
                         Date Borrowed: {rec["date_borrowed"]} &nbsp;|&nbsp;
                         Expected Return: {rec["expected_return_date"]} &nbsp;|&nbsp;
                         Actual Return: {actual_return}
                     </div>
-                    <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
+                    <div style="font-size: 0.8rem; color: var(--muted); margin-top: 4px;">
                         Pickup Condition: {pickup_cond} &nbsp;|&nbsp;
                         Return Condition: {return_cond}
                     </div>
@@ -161,6 +198,46 @@ def render():
             )
             if rec.get("admin_remarks"):
                 st.write(f"**Admin remarks:** {rec['admin_remarks']}")
+
+            if rec["borrowing_status"] == "Returned":
+                if st.button(
+                    "Remove from my history",
+                    key=f"hide_history_{rec['transaction_id']}",
+                ):
+                    ok, message = hide_user_borrowing_record(user, rec["transaction_id"])
+                    st.session_state["history_cleanup_message"] = ("success" if ok else "error", message)
+                    st.rerun()
+                saved_feedback = get_borrowing_feedback(user, rec["transaction_id"])
+                if saved_feedback:
+                    st.markdown("**Your feedback**")
+                    st.write(f"Rating: {saved_feedback['rating']} / 5")
+                    if saved_feedback["comments"]:
+                        st.write(saved_feedback["comments"])
+                    st.caption(f"Submitted {saved_feedback['created_at']}")
+                else:
+                    st.markdown("**Share feedback about your borrowing experience**")
+                    with st.form(f"borrowing_feedback_form_{rec['transaction_id']}"):
+                        rating = st.select_slider(
+                            "Overall rating",
+                            options=[1, 2, 3, 4, 5],
+                            value=5,
+                            format_func=lambda value: f"{value} / 5",
+                        )
+                        comments = st.text_area(
+                            "Comments (optional)",
+                            max_chars=2000,
+                            placeholder="Tell us about the item condition or borrowing process.",
+                        )
+                        submitted = st.form_submit_button("Submit feedback", type="primary")
+                    if submitted:
+                        ok, message = submit_borrowing_feedback(
+                            user, rec["transaction_id"], rating, comments
+                        )
+                        st.session_state["borrowing_feedback_message"] = (
+                            "success" if ok else "error",
+                            message,
+                        )
+                        st.rerun()
 
 
 render()

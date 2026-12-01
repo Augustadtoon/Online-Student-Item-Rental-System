@@ -47,8 +47,8 @@ with tab_pending:
                 st.markdown(
                     f"""
                     <div class="glass-card">
-                        <div style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{pending_user['full_name']}</div>
-                        <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
+                        <div style="font-weight: 600; font-size: 0.95rem; color: var(--royal-blue);">{pending_user['full_name']}</div>
+                        <div style="font-size: 0.8rem; color: var(--muted); margin-top: 4px;">
                             Username: {pending_user['username']} &nbsp;|&nbsp;
                             Role: {pending_user['role']} &nbsp;|&nbsp;
                             Registered: {pending_user['created_at']}

@@ -6,8 +6,13 @@ Minimalist layout without symbols.
 """
 
 import streamlit as st
-from views.utils import check_auth, page_header, status_badge
-from backend.activity import get_user_notifications, mark_notification_read
+from views.utils import check_auth, page_header, render_request_details, status_badge
+from backend.activity import (
+    clear_user_notifications,
+    delete_notification,
+    get_user_notifications,
+    mark_notification_read,
+)
 from backend.borrowing import PICKUP_LOCATION, cancel_request, get_user_requests
 
 
@@ -26,9 +31,47 @@ def render():
             st.subheader(f"Recent Notifications ({len(unread)} unread)")
         else:
             st.subheader("Recent Notifications")
+        confirm_clear_notifications = st.checkbox(
+            "I understand that all notifications will be permanently deleted.",
+            key="confirm_clear_notifications",
+        )
+        if st.button(
+            "Clear all notifications",
+            key="clear_all_notifications",
+            disabled=not confirm_clear_notifications,
+        ):
+            removed = clear_user_notifications(user["user_id"])
+            st.session_state["notification_cleanup_message"] = (
+                "success",
+                f"Removed {removed} notification(s).",
+            )
+            st.rerun()
         for notification in notifications:
             with st.container(border=not notification["is_read"]):
-                st.write(notification["title"])
+                title_col, action_col = st.columns([4, 1])
+                with title_col:
+                    st.write(notification["title"])
+                with action_col:
+                    confirm_delete = st.checkbox(
+                        "Confirm",
+                        key=f"confirm_delete_notification_{notification['notification_id']}",
+                    )
+                    if st.button(
+                        "Remove",
+                        key=f"delete_notification_{notification['notification_id']}",
+                        disabled=not confirm_delete,
+                    ):
+                        if delete_notification(user["user_id"], notification["notification_id"]):
+                            st.session_state["notification_cleanup_message"] = (
+                                "success",
+                                "Notification removed.",
+                            )
+                        else:
+                            st.session_state["notification_cleanup_message"] = (
+                                "error",
+                                "Notification could not be removed.",
+                            )
+                        st.rerun()
                 st.caption(notification["created_at"])
                 st.write(notification["message"])
                 if not notification["is_read"]:
@@ -47,6 +90,13 @@ def render():
     requests = get_user_requests(user)
     if "request_action_message" in st.session_state:
         message_type, message = st.session_state.pop("request_action_message")
+        if message_type == "success":
+            st.success(message)
+        else:
+            st.error(message)
+
+    if "notification_cleanup_message" in st.session_state:
+        message_type, message = st.session_state.pop("notification_cleanup_message")
         if message_type == "success":
             st.success(message)
         else:
@@ -106,29 +156,27 @@ def render():
                 f"""
                 <div class="glass-card">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
-                        <span style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{req["item_name"]}</span>
+                        <span style="font-weight: 600; font-size: 0.95rem; color: var(--royal-blue);">{req["item_name"]}</span>
                         {status_badge(req["request_status"])}
                     </div>
-                    <div style="font-size: 0.8rem; color: #66766b; margin-top: 6px;">
+                    <div style="font-size: 0.8rem; color: var(--muted); margin-top: 6px;">
                         Request #{req["request_id"]} &nbsp;|&nbsp;
-                        Category: {req["category"]} &nbsp;|&nbsp;
+                        {f'Batch: {req["request_group_id"]} &nbsp;|&nbsp; ' if req.get("request_group_id") else ''}Category: {req["category"]} &nbsp;|&nbsp;
                         Quantity: {req["quantity"]}
                     </div>
-                    <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
+                    <div style="font-size: 0.8rem; color: var(--muted); margin-top: 4px;">
                         Start: {req.get("rental_start_date") or req["request_date"]} &nbsp;|&nbsp;
                         Expected Return: {req["expected_return_date"]}
                     </div>
-                    <div style="font-size: 0.85rem; color: #435449; margin-top: 8px;">
+                    <div style="font-size: 0.85rem; color: var(--charcoal); margin-top: 8px;">
                         <strong>Purpose:</strong> {req["purpose"]}
                     </div>
                 </div>
                 """,
                 unsafe_allow_html=True,
             )
-            if req.get("additional_needs"):
-                st.write(f"**Additional needs:** {req['additional_needs']}")
-            if req.get("borrower_question"):
-                st.write(f"**My question:** {req['borrower_question']}")
+            if req.get("event_title"):
+                render_request_details(req, question_label="My question")
             if req.get("admin_remarks") and req["request_status"] != "Rejected":
                 st.write(f"**Admin remarks:** {req['admin_remarks']}")
 

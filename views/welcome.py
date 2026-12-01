@@ -7,7 +7,7 @@ user = st.session_state.get("user")
 if user is not None:
     destination = (
         "views/dashboard.py"
-        if user["role"] in ("Admin", "Staff")
+        if user["role"] in ("Admin")
         else "views/student_dashboard.py"
     )
     st.switch_page(destination)
@@ -16,7 +16,7 @@ st.markdown(
     """
     <div class="page-header">
         <h1>Welcome to School Resource Hub</h1>
-        <p>Check school item availability online without visiting the Property Office, submit borrowing requests, and track return dates.</p>
+        <p>Check school item availability online, submit borrowing requests, and track return dates.</p>
     </div>
     """,
     unsafe_allow_html=True,
@@ -32,13 +32,13 @@ with col1:
 with col2:
     st.markdown(
         '<div class="glass-card"><h3>Easy Borrowing</h3>'
-        '<p>Students and teachers can submit borrowing requests online without lining up at the Property Office.</p></div>',
+        '<p>Students and teachers can submit borrowing requests online without lining up at the school office.</p></div>',
         unsafe_allow_html=True,
     )
 with col3:
     st.markdown(
         '<div class="glass-card"><h3>Organized Tracking</h3>'
-        '<p>Property office staff can monitor inventory, manage pickups, and track due dates in one place.</p></div>',
+        '<p>School staff can monitor inventory, manage pickups, and track due dates in one place.</p></div>',
         unsafe_allow_html=True,
     )
 

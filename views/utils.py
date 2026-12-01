@@ -32,6 +32,72 @@ def status_badge(status: str) -> str:
     return f'<span class="badge {css}">{status}</span>'
 
 
+def render_request_details(request: dict, question_label: str = "Borrower question") -> None:
+    """Render event, host, schedule, and request notes in a readable layout."""
+    event_purpose = str(request.get("event_purpose") or "").strip()
+    host_details = ""
+    if "\n\nHost details:" in event_purpose:
+        event_purpose, host_details = event_purpose.split("\n\nHost details:", 1)
+        host_details = host_details.strip()
+
+    with st.container(border=True):
+        st.markdown("#### Event / Activity Information")
+        title_col, venue_col = st.columns(2)
+        with title_col:
+            st.caption("Event title")
+            st.write(request.get("event_title") or "—")
+        with venue_col:
+            st.caption("Venue")
+            st.write(request.get("event_venue") or "—")
+
+        date_col, time_col, attendees_col = st.columns(3)
+        with date_col:
+            st.caption("Event date")
+            st.write(request.get("event_date") or "—")
+        with time_col:
+            st.caption("Time")
+            start = request.get("event_time_from") or "—"
+            end = request.get("event_time_to") or "—"
+            st.write(f"{start} – {end}")
+        with attendees_col:
+            st.caption("Expected attendees")
+            st.write(request.get("expected_attendees") or "—")
+
+        if event_purpose:
+            st.caption("Purpose of borrowing")
+            st.write(event_purpose)
+
+        if host_details:
+            st.divider()
+            st.markdown("**Event host and contact**")
+            host_values = [
+                part.strip()
+                for part in host_details.split("|")
+                if part.strip()
+            ]
+            host_cols = st.columns(2)
+            for index, value in enumerate(host_values):
+                label, separator, detail = value.partition(":")
+                with host_cols[index % 2]:
+                    st.caption(label.strip() if separator else "Host detail")
+                    st.write(detail.strip() if separator else value)
+
+    additional_needs = str(request.get("additional_needs") or "").strip()
+    if additional_needs:
+        with st.container(border=True):
+            st.markdown("#### Schedule and Additional Needs")
+            for line in additional_needs.splitlines():
+                if line.strip():
+                    st.write(line.strip())
+
+    if request.get("item_remarks"):
+        st.markdown("**Item remarks**")
+        st.write(request["item_remarks"])
+
+    if request.get("borrower_question"):
+        st.info(f"**{question_label}:** {request['borrower_question']}")
+
+
 def check_auth(allowed_roles: list) -> dict:
     """
     Ensure the visitor is logged in and has one of the allowed roles.

@@ -14,8 +14,14 @@ import re
 import bcrypt
 import hashlib
 import hmac
+import secrets
 import time
 from backend.database import get_connection
+from backend.firebase import (
+    verify_firebase_id_token,
+    sign_in_with_password,
+)
+from backend.notification_delivery import send_password_reset_email, send_password_reset_sms
 
 
 SESSION_LIFETIME_SECONDS = 7 * 24 * 60 * 60
@@ -310,19 +316,29 @@ def create_initial_admin(
 def login_user(username: str, password: str) -> tuple[bool, dict | str]:
     """
     Verify credentials and return user info.
+    The first argument may be a username, email address, or school ID.
     - Returns (True, user_dict) on success.
     - Returns (False, error_message) on any failure.
     - Refuses to log in accounts that are not 'Approved'.
     user_dict keys: user_id, full_name, username, role, account_status
     """
+    identifier = username.strip()
     conn = get_connection()
     row = conn.execute(
-        "SELECT * FROM users WHERE username = ?", (username,)
+        """
+        SELECT *
+        FROM users
+        WHERE username = ?
+           OR lower(email) = lower(?)
+           OR school_id = ?
+        LIMIT 1
+        """,
+        (identifier, identifier, identifier),
     ).fetchone()
     conn.close()
 
     if row is None:
-        return False, "Username not found."
+        return False, "No account matched that username, email, or school ID."
 
     if not verify_password(password, row["password_hash"]):
         return False, "Incorrect password."
@@ -347,6 +363,146 @@ def login_user(username: str, password: str) -> tuple[bool, dict | str]:
         "contact_number": row["contact_number"],
     }
     return True, user_dict
+
+    def login_user_with_firebase(email: str, password: str) -> tuple[bool, dict | str]:
+        conn = get_connection()
+
+    try:
+        row = conn.execute(
+            """
+            SELECT *
+            FROM users
+            WHERE lower(email) = lower(?)
+            LIMIT 1
+            """,
+            (email.strip(),),
+        ).fetchone()
+
+        if row is None:
+            return False, "No matching OSBIM account. Please register first."
+
+        if row["account_status"] != "Approved":
+            return False, f"Account status '{row['account_status']}' is not allowed to log in."
+
+        try:
+            result = sign_in_with_password(email, password)
+            claims = verify_firebase_id_token(result["idToken"])
+        except Exception:
+            return False, "Incorrect email or password, or Firebase verification failed."
+
+        if not claims.get("email_verified", False):
+            return False, "Please verify your email before logging in."
+
+        firebase_uid = str(claims.get("uid", "")).strip()
+        firebase_email = str(claims.get("email", "")).strip().casefold()
+
+        if not firebase_uid or firebase_email != email.strip().casefold():
+            return False, "Firebase account verification failed."
+
+        existing_uid = row["firebase_uid"]
+
+        if existing_uid and existing_uid != firebase_uid:
+            return False, "This OSBIM account is linked to another Firebase account."
+
+        if not existing_uid:
+            conn.execute(
+                "UPDATE users SET firebase_uid = ? WHERE user_id = ?",
+                (firebase_uid, row["user_id"]),
+            )
+            conn.commit()
+
+        return True, {
+            "user_id": row["user_id"],
+            "full_name": row["full_name"],
+            "username": row["username"],
+            "role": row["role"],
+            "account_status": row["account_status"],
+            "email": row["email"],
+            "contact_number": row["contact_number"],
+        }
+
+    finally:
+        conn.close()
+
+
+def login_with_firebase_token(id_token: str) -> tuple[bool, dict | str]:
+    """Verify a Firebase Google/phone token and link it to a local account."""
+    try:
+        claims = verify_firebase_id_token(id_token)
+    except Exception:
+        return False, "Firebase authentication could not be verified. Please try again."
+
+    firebase_uid = str(claims.get("uid", "")).strip()
+    email = str(claims.get("email", "")).strip().casefold()
+    phone = str(claims.get("phone_number", "")).strip()
+    full_name = str(claims.get("name", "")).strip()
+    if not firebase_uid:
+        return False, "Firebase did not return a valid account identifier."
+
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT * FROM users WHERE firebase_uid = ?",
+            (firebase_uid,),
+        ).fetchone()
+        if row is None and email:
+            row = conn.execute(
+                "SELECT * FROM users WHERE lower(email) = ? LIMIT 1",
+                (email,),
+            ).fetchone()
+        if row is None and phone:
+            row = conn.execute(
+                "SELECT * FROM users WHERE contact_number = ? LIMIT 1",
+                (phone,),
+            ).fetchone()
+
+        if row is None:
+            base = re.sub(r"[^A-Za-z0-9_.]", "", email.split("@", 1)[0]) if email else "firebase_user"
+            base = (base[:25] or "firebase_user")
+            username = base
+            suffix = 1
+            while conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
+                username = f"{base[:25 - len(str(suffix))]}{suffix}"
+                suffix += 1
+            conn.execute(
+                """
+                INSERT INTO users (
+                    full_name, username, password_hash, role, account_status,
+                    contact_number, email, firebase_uid
+                ) VALUES (?, ?, ?, 'Student', 'Approved', ?, ?, ?)
+                """,
+                (
+                    full_name or (email or phone or "Firebase User"),
+                    username,
+                    hash_password(secrets.token_urlsafe(32)),
+                    phone,
+                    email,
+                    firebase_uid,
+                ),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM users WHERE user_id = last_insert_rowid()").fetchone()
+        elif row["account_status"] != "Approved":
+            return False, f"Account status '{row['account_status']}' is not allowed to log in."
+        else:
+            conn.execute(
+                "UPDATE users SET firebase_uid = ? WHERE user_id = ?",
+                (firebase_uid, row["user_id"]),
+            )
+            conn.commit()
+            row = conn.execute("SELECT * FROM users WHERE user_id = ?", (row["user_id"],)).fetchone()
+
+        return True, {
+            "user_id": row["user_id"],
+            "full_name": row["full_name"],
+            "username": row["username"],
+            "role": row["role"],
+            "account_status": row["account_status"],
+            "email": row["email"],
+            "contact_number": row["contact_number"],
+        }
+    finally:
+        conn.close()
 
 
 # ======================================================================
@@ -595,3 +751,165 @@ def get_all_users(admin_user: dict) -> list[dict]:
     ).fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+
+# ======================================================================
+# FORGOT PASSWORD / SELF-SERVICE RESET
+# ======================================================================
+
+PASSWORD_RESET_TTL_SECONDS = 15 * 60
+PASSWORD_RESET_MAX_ATTEMPTS = 5
+
+
+def _hash_reset_code(user_id: int, code: str) -> str:
+    return hashlib.sha256(f"{int(user_id)}:{code.strip()}".encode("utf-8")).hexdigest()
+
+
+def request_password_reset(
+    username: str,
+    email: str,
+    contact_number: str = "",
+) -> tuple[bool, str, str | None]:
+    """
+    Start an interactive password reset for an Approved account.
+    Verifies username and registered Gmail/email (plus phone number when SMTP is offline),
+    creates a 15-minute 6-digit verification code, emails it via SMTP if configured,
+    or sends the code by SMS when Twilio is configured.
+    Returns (ok, message, None).
+    """
+    username = username.strip()
+    email = email.strip().casefold()
+    if not username or not email:
+        return False, "Enter both your username and registered Gmail/email address.", None
+
+    conn = get_connection()
+    try:
+        user = conn.execute(
+            """
+            SELECT user_id, full_name, username, role, account_status, email, contact_number
+            FROM users
+            WHERE username = ?
+            """,
+            (username,),
+        ).fetchone()
+
+        if user is None or user["account_status"] != "Approved":
+            return False, "No active account matched that username and Gmail/email.", None
+
+        stored_email = (user["email"] or "").strip().casefold()
+        if not stored_email or stored_email != email:
+            return False, "The Gmail/email address does not match this account.", None
+
+        code = f"{secrets.randbelow(900000) + 100000}"
+        code_hash = _hash_reset_code(user["user_id"], code)
+        expires_at = int(time.time()) + PASSWORD_RESET_TTL_SECONDS
+
+        conn.execute(
+            "UPDATE password_resets SET used = 1 WHERE user_id = ? AND used = 0",
+            (user["user_id"],),
+        )
+        conn.execute(
+            """
+            INSERT INTO password_resets (user_id, code_hash, expires_at)
+            VALUES (?, ?, ?)
+            """,
+            (user["user_id"], code_hash, expires_at),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    if send_password_reset_email(user["email"], user["full_name"], code):
+        return (
+            True,
+            f"A 6-digit verification code has been sent to {user['email']}.",
+            None,
+        )
+
+    stored_phone = re.sub(r"[\s-]", "", user["contact_number"] or "")
+    entered_phone = re.sub(r"[\s-]", "", contact_number.strip())
+    if stored_phone and entered_phone == stored_phone and send_password_reset_sms(
+        stored_phone, user["full_name"], code
+    ):
+        return True, "A 6-digit verification code has been sent to your registered phone number.", None
+
+    return False, (
+        "No verification message was sent. Configure Gmail SMTP or Twilio SMS "
+        "in .streamlit/secrets.toml, then try again."
+    ), None
+
+
+def complete_password_reset(
+    username: str,
+    code: str,
+    new_password: str,
+    confirm_password: str,
+) -> tuple[bool, str]:
+    """Verify the 6-digit reset code and update the user's password."""
+    username = username.strip()
+    code = code.strip()
+    if not username or not code:
+        return False, "Enter your username and 6-digit verification code."
+    if new_password != confirm_password:
+        return False, "New passwords do not match."
+
+    conn = get_connection()
+    try:
+        user = conn.execute(
+            "SELECT user_id, role, account_status FROM users WHERE username = ?",
+            (username,),
+        ).fetchone()
+        if user is None or user["account_status"] != "Approved":
+            return False, "Invalid reset request."
+
+        min_len = 10 if user["role"] in ("Admin", "Staff") else 8
+        if len(new_password) < min_len:
+            return False, f"Password must be at least {min_len} characters for {user['role']} accounts."
+
+        reset_row = conn.execute(
+            """
+            SELECT reset_id, code_hash, expires_at, attempts
+            FROM password_resets
+            WHERE user_id = ? AND used = 0
+            ORDER BY reset_id DESC
+            LIMIT 1
+            """,
+            (user["user_id"],),
+        ).fetchone()
+
+        if reset_row is None:
+            return False, "No active reset code found. Request a new verification code."
+
+        if int(time.time()) > reset_row["expires_at"]:
+            conn.execute("UPDATE password_resets SET used = 1 WHERE reset_id = ?", (reset_row["reset_id"],))
+            conn.commit()
+            return False, "This verification code has expired. Please request a new one."
+
+        if reset_row["attempts"] >= PASSWORD_RESET_MAX_ATTEMPTS:
+            conn.execute("UPDATE password_resets SET used = 1 WHERE reset_id = ?", (reset_row["reset_id"],))
+            conn.commit()
+            return False, "Too many incorrect attempts. Please request a new verification code."
+
+        expected_hash = _hash_reset_code(user["user_id"], code)
+        if not hmac.compare_digest(expected_hash, reset_row["code_hash"]):
+            new_attempts = reset_row["attempts"] + 1
+            conn.execute(
+                "UPDATE password_resets SET attempts = ?, used = ? WHERE reset_id = ?",
+                (new_attempts, 1 if new_attempts >= PASSWORD_RESET_MAX_ATTEMPTS else 0, reset_row["reset_id"]),
+            )
+            conn.commit()
+            remaining = max(0, PASSWORD_RESET_MAX_ATTEMPTS - new_attempts)
+            return False, f"Incorrect verification code. {remaining} attempt(s) remaining."
+
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE user_id = ?",
+            (hash_password(new_password), user["user_id"]),
+        )
+        conn.execute(
+            "UPDATE password_resets SET used = 1 WHERE reset_id = ?",
+            (reset_row["reset_id"],),
+        )
+        conn.commit()
+        return True, "Your password has been reset. You can now sign in with your new password."
+    finally:
+        conn.close()

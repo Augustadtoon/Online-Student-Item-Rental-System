@@ -1,0 +1,4 @@
+{
+    "deepseek.model": "https://api.deepseek.com",
+    "python-envs.defaultEnvManager": "ms-python.python:system"
+}

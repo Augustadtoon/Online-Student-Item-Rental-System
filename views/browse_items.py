@@ -175,20 +175,20 @@ else:
                 f"""
                 <div class="clean-card" style="margin-bottom: 8px;">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                        <span style="font-size: 0.72rem; color: #64748B; font-weight: 600;">ID #{it['item_id']}</span>
+                        <span style="font-size: 0.72rem; color: var(--muted); font-weight: 600;">ID #{it['item_id']}</span>
                         {status_badge(status_label)}
                     </div>
-                    <div style="font-size: 1rem; font-weight: 700; color: #26352b; margin: 4px 0 2px 0;">
+                    <div style="font-size: 1rem; font-weight: 700; color: var(--royal-blue); margin: 4px 0 2px 0;">
                         {it['item_name']}
                     </div>
-                    <div style="font-size: 0.75rem; color: #475569; font-weight: 600; text-transform: uppercase;">
+                    <div style="font-size: 0.75rem; color: var(--muted); font-weight: 600; text-transform: uppercase;">
                         {it['category']}
                     </div>
-                    <div style="font-size: 0.8rem; color: #435449; margin: 8px 0; min-height: 38px;">
+                    <div style="font-size: 0.8rem; color: var(--charcoal); margin: 8px 0; min-height: 38px;">
                         {it.get('description') or 'No description provided.'}
                     </div>
-                    <div style="font-size: 0.82rem; color: #66766b; border-top: 1px solid #e8eee4; padding-top: 8px;">
-                        Available: <strong style="color: #26352b;">{avail}</strong> / {total} Total
+                    <div style="font-size: 0.82rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px;">
+                        Available: <strong style="color: var(--royal-blue);">{avail}</strong> / {total} Total
                     </div>
                 </div>
                 """,

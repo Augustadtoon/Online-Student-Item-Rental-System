@@ -142,6 +142,34 @@ def mark_notification_read(user_id: int, notification_id: int) -> bool:
         conn.close()
 
 
+def delete_notification(user_id: int, notification_id: int) -> bool:
+    """Permanently delete one notification owned by the calling user."""
+    conn = get_connection()
+    try:
+        cursor = conn.execute(
+            "DELETE FROM notifications WHERE notification_id = ? AND user_id = ?",
+            (notification_id, user_id),
+        )
+        conn.commit()
+        return cursor.rowcount == 1
+    finally:
+        conn.close()
+
+
+def clear_user_notifications(user_id: int) -> int:
+    """Permanently delete all notifications owned by the calling user."""
+    conn = get_connection()
+    try:
+        cursor = conn.execute(
+            "DELETE FROM notifications WHERE user_id = ?",
+            (user_id,),
+        )
+        conn.commit()
+        return cursor.rowcount
+    finally:
+        conn.close()
+
+
 def generate_due_notifications(today: date | None = None) -> int:
     """Create one in-app reminder per due milestone for each active loan."""
     current_date = today or date.today()

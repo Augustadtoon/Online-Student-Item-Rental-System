@@ -215,8 +215,8 @@ with tab_delete:
         st.markdown(
             f"""
             <div class="glass-card">
-                <div style="font-weight: 600; font-size: 0.95rem; color: #36523f;">{del_item['item_name']}</div>
-                <div style="font-size: 0.8rem; color: #66766b; margin-top: 4px;">
+                <div style="font-weight: 600; font-size: 0.95rem; color: var(--royal-blue);">{del_item['item_name']}</div>
+                <div style="font-size: 0.8rem; color: var(--muted); margin-top: 4px;">
                     Category: {del_item['category']} &nbsp;|&nbsp;
                     Total: {del_item['total_quantity']} &nbsp;|&nbsp;
                     Available: {del_item['available_quantity']}
