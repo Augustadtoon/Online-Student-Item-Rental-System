@@ -13,6 +13,7 @@ from backend.auth import (
     request_password_reset,
 )
 from backend.firebase import (
+    firebase_browser_auth_enabled,
     firebase_web_is_configured,
     get_web_config,
     send_firebase_password_reset,
@@ -29,6 +30,12 @@ def go(page: str) -> None:
 def firebase_login_options() -> None:
     """Render Google and phone authentication and create a local app session."""
     st.markdown('<div class="auth-divider">OR USE FIREBASE AUTHENTICATION</div>', unsafe_allow_html=True)
+    if not firebase_browser_auth_enabled():
+        st.caption(
+            "Google and phone sign-in are disabled for this deployment. "
+            "Use the native account login above."
+        )
+        return
     if not firebase_web_is_configured():
         st.info(
             "Google and phone sign-in are not enabled yet. Add the Firebase Web "

@@ -40,6 +40,20 @@ def firebase_web_is_configured() -> bool:
     return all(get_web_config().values())
 
 
+def firebase_browser_auth_enabled() -> bool:
+    """Return whether the external browser auth component is explicitly enabled.
+
+    The Google/phone UI loads third-party browser assets. Keep it opt-in so a
+    deployment with a restrictive proxy still has a working native login page.
+    """
+    return _secret("FIREBASE_BROWSER_AUTH_ENABLED", "false").lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
 def firebase_is_configured() -> bool:
     """Return whether the required Firebase service-account settings exist."""
     return all(
@@ -121,39 +135,6 @@ def sign_in_with_password(email: str, password: str) -> dict:
     if response.status_code >= 400:
         error = response.json().get("error", {}).get("message", "Firebase sign-in failed.")
         raise ValueError(error.replace("EMAIL_NOT_FOUND", "Invalid email or password").replace("INVALID_PASSWORD", "Invalid email or password"))
-    return response.json()
-
-    def sign_in_with_password(email: str, password: str) -> dict:
-        """Sign in through Firebase's documented Identity Toolkit REST endpoint."""
-        api_key = _secret("FIREBASE_WEB_API_KEY")
-
-    if not api_key:
-        raise RuntimeError("FIREBASE_WEB_API_KEY is not configured.")
-
-    response = requests.post(
-        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",
-        params={"key": api_key},
-        json={
-            "email": email.strip(),
-            "password": password,
-            "returnSecureToken": True
-        },
-        timeout=15,
-    )
-
-    if response.status_code >= 400:
-        error = response.json().get(
-            "error", {}
-        ).get("message", "Firebase sign-in failed.")
-
-        raise ValueError(
-            error.replace(
-                "EMAIL_NOT_FOUND", "Invalid email or password"
-            ).replace(
-                "INVALID_PASSWORD", "Invalid email or password"
-            )
-        )
-
     return response.json()
 
 
