@@ -40,6 +40,7 @@ def firebase_web_is_configured() -> bool:
     return all(get_web_config().values())
 
 
+<<<<<<< HEAD
 def firebase_browser_auth_enabled() -> bool:
     """Return whether the external browser auth component is explicitly enabled.
 
@@ -54,6 +55,8 @@ def firebase_browser_auth_enabled() -> bool:
     }
 
 
+=======
+>>>>>>> 07983e5 (Update system features)
 def firebase_is_configured() -> bool:
     """Return whether the required Firebase service-account settings exist."""
     return all(
@@ -137,6 +140,42 @@ def sign_in_with_password(email: str, password: str) -> dict:
         raise ValueError(error.replace("EMAIL_NOT_FOUND", "Invalid email or password").replace("INVALID_PASSWORD", "Invalid email or password"))
     return response.json()
 
+<<<<<<< HEAD
+=======
+    def sign_in_with_password(email: str, password: str) -> dict:
+        """Sign in through Firebase's documented Identity Toolkit REST endpoint."""
+        api_key = _secret("FIREBASE_WEB_API_KEY")
+
+    if not api_key:
+        raise RuntimeError("FIREBASE_WEB_API_KEY is not configured.")
+
+    response = requests.post(
+        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",
+        params={"key": api_key},
+        json={
+            "email": email.strip(),
+            "password": password,
+            "returnSecureToken": True
+        },
+        timeout=15,
+    )
+
+    if response.status_code >= 400:
+        error = response.json().get(
+            "error", {}
+        ).get("message", "Firebase sign-in failed.")
+
+        raise ValueError(
+            error.replace(
+                "EMAIL_NOT_FOUND", "Invalid email or password"
+            ).replace(
+                "INVALID_PASSWORD", "Invalid email or password"
+            )
+        )
+
+    return response.json()
+
+>>>>>>> 07983e5 (Update system features)
 
 def send_firebase_password_reset(email: str) -> tuple[bool, str]:
     """Send a Firebase password reset email."""
@@ -172,4 +211,8 @@ def send_firebase_password_reset(email: str) -> tuple[bool, str]:
         return False, "Unable to send password reset email. Please try again."
 
     except requests.RequestException:
+<<<<<<< HEAD
         return False, "Unable to connect to Firebase."
+=======
+        return False, "Unable to connect to Firebase."
+>>>>>>> 07983e5 (Update system features)
