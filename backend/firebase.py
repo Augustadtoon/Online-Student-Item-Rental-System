@@ -1,3 +1,4 @@
+
 """Firebase Admin and Authentication helpers.
 
 This module is intentionally separate from the existing SQLite data layer while
@@ -17,14 +18,12 @@ def _secret(name: str, default: str = "") -> str:
     try:
         value = st.secrets.get(name, default)
     except Exception:
-        # Firebase is optional during local development. Streamlit raises
-        # when no secrets.toml exists, so treat missing configuration as empty.
         value = default
     return str(value).strip()
 
 
 def get_web_config() -> dict[str, str]:
-    """Return the public Firebase Web SDK configuration for the browser component."""
+    """Return the public Firebase Web SDK configuration."""
     return {
         "apiKey": _secret("FIREBASE_WEB_API_KEY"),
         "authDomain": _secret("FIREBASE_AUTH_DOMAIN"),
@@ -34,22 +33,13 @@ def get_web_config() -> dict[str, str]:
         "appId": _secret("FIREBASE_APP_ID"),
     }
 
-
 def firebase_web_is_configured() -> bool:
-    """Return whether the browser-side Firebase Auth settings are complete."""
+    """Check whether browser-side Firebase settings are complete."""
     return all(get_web_config().values())
 
 
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
->>>>>>> d660f16 (Fix Firebase component loading)
 def firebase_browser_auth_enabled() -> bool:
-    """Return whether the external browser auth component is explicitly enabled.
-
-    The Google/phone UI loads third-party browser assets. Keep it opt-in so a
-    deployment with a restrictive proxy still has a working native login page.
-    """
+    """Check whether browser authentication is explicitly enabled."""
     return _secret("FIREBASE_BROWSER_AUTH_ENABLED", "false").lower() in {
         "1",
         "true",
@@ -58,13 +48,8 @@ def firebase_browser_auth_enabled() -> bool:
     }
 
 
-<<<<<<< HEAD
-=======
->>>>>>> 07983e5 (Update system features)
-=======
->>>>>>> d660f16 (Fix Firebase component loading)
 def firebase_is_configured() -> bool:
-    """Return whether the required Firebase service-account settings exist."""
+    """Check whether Firebase service-account settings exist."""
     return all(
         _secret(name)
         for name in (
@@ -92,6 +77,7 @@ def get_firebase_app():
         return firebase_admin.get_app()
 
     private_key = _secret("FIREBASE_PRIVATE_KEY").replace("\\n", "\n")
+
     credential = credentials.Certificate(
         {
             "type": "service_account",
@@ -101,6 +87,7 @@ def get_firebase_app():
             "token_uri": "https://oauth2.googleapis.com/token",
         }
     )
+
     return firebase_admin.initialize_app(credential)
 
 
@@ -112,13 +99,15 @@ def get_firestore_client():
 
 
 def verify_firebase_id_token(id_token: str) -> dict:
-    """Verify a Firebase Authentication ID token and return its claims."""
+    """Verify a Firebase Authentication ID token."""
     from firebase_admin import auth
 
     return auth.verify_id_token(id_token, app=get_firebase_app())
 
 
-def create_firebase_user(email: str, password: str, display_name: str = "") -> dict:
+def create_firebase_user(
+    email: str, password: str, display_name: str = ""
+) -> dict:
     """Create an Email/Password Firebase Authentication user."""
     from firebase_admin import auth
 
@@ -129,29 +118,10 @@ def create_firebase_user(email: str, password: str, display_name: str = "") -> d
         app=get_firebase_app(),
     )
 
+
 def sign_in_with_password(email: str, password: str) -> dict:
-    """Sign in through Firebase's documented Identity Toolkit REST endpoint."""
+    """Sign in through Firebase's Identity Toolkit REST endpoint."""
     api_key = _secret("FIREBASE_WEB_API_KEY")
-    if not api_key:
-        raise RuntimeError("FIREBASE_WEB_API_KEY is not configured.")
-
-    response = requests.post(
-        "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword",
-        params={"key": api_key},
-        json={"email": email.strip(), "password": password, "returnSecureToken": True},
-        timeout=15,
-    )
-    if response.status_code >= 400:
-        error = response.json().get("error", {}).get("message", "Firebase sign-in failed.")
-        raise ValueError(error.replace("EMAIL_NOT_FOUND", "Invalid email or password").replace("INVALID_PASSWORD", "Invalid email or password"))
-    return response.json()
-
-<<<<<<< HEAD
-<<<<<<< HEAD
-=======
-    def sign_in_with_password(email: str, password: str) -> dict:
-        """Sign in through Firebase's documented Identity Toolkit REST endpoint."""
-        api_key = _secret("FIREBASE_WEB_API_KEY")
 
     if not api_key:
         raise RuntimeError("FIREBASE_WEB_API_KEY is not configured.")
@@ -162,15 +132,15 @@ def sign_in_with_password(email: str, password: str) -> dict:
         json={
             "email": email.strip(),
             "password": password,
-            "returnSecureToken": True
+            "returnSecureToken": True,
         },
         timeout=15,
     )
 
     if response.status_code >= 400:
-        error = response.json().get(
-            "error", {}
-        ).get("message", "Firebase sign-in failed.")
+        error = response.json().get("error", {}).get(
+            "message", "Firebase sign-in failed."
+        )
 
         raise ValueError(
             error.replace(
@@ -182,9 +152,6 @@ def sign_in_with_password(email: str, password: str) -> dict:
 
     return response.json()
 
->>>>>>> 07983e5 (Update system features)
-=======
->>>>>>> d660f16 (Fix Firebase component loading)
 
 def send_firebase_password_reset(email: str) -> tuple[bool, str]:
     """Send a Firebase password reset email."""
@@ -202,9 +169,9 @@ def send_firebase_password_reset(email: str) -> tuple[bool, str]:
             params={"key": api_key},
             json={
                 "requestType": "PASSWORD_RESET",
-                "email": email.strip()
+                "email": email.strip(),
             },
-            timeout=15
+            timeout=15,
         )
 
         data = response.json()
@@ -220,12 +187,4 @@ def send_firebase_password_reset(email: str) -> tuple[bool, str]:
         return False, "Unable to send password reset email. Please try again."
 
     except requests.RequestException:
-<<<<<<< HEAD
-<<<<<<< HEAD
         return False, "Unable to connect to Firebase."
-=======
-        return False, "Unable to connect to Firebase."
->>>>>>> 07983e5 (Update system features)
-=======
-        return False, "Unable to connect to Firebase."
->>>>>>> d660f16 (Fix Firebase component loading)

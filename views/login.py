@@ -29,22 +29,18 @@ def go(page: str) -> None:
 
 def firebase_login_options() -> None:
     """Render Google and phone authentication and create a local app session."""
-    st.markdown('<div class="auth-divider">OR USE FIREBASE AUTHENTICATION</div>', unsafe_allow_html=True)
-<<<<<<< HEAD
-<<<<<<< HEAD
-        if not firebase_browser_auth_enabled():
-=======
+    st.markdown(
+        '<div class="auth-divider">OR USE FIREBASE AUTHENTICATION</div>',
+        unsafe_allow_html=True,
+    )
+
     if not firebase_browser_auth_enabled():
->>>>>>> d660f16 (Fix Firebase component loading)
         st.caption(
             "Google and phone sign-in are disabled for this deployment. "
             "Use the native account login above."
         )
         return
-<<<<<<< HEAD
 
-=======
->>>>>>> d660f16 (Fix Firebase component loading)
     if not firebase_web_is_configured():
         st.info(
             "Google and phone sign-in are not enabled yet. Add the Firebase Web "
@@ -57,10 +53,12 @@ def firebase_login_options() -> None:
         key="firebase_auth_login",
         default=None,
     )
+
     if not isinstance(result, dict) or not result.get("id_token"):
         return
 
     ok, user_or_message = login_with_firebase_token(result["id_token"])
+
     if not ok:
         st.error(user_or_message)
         return
